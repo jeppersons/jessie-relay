@@ -1,0 +1,20 @@
+app = "jessie-relay"
+primary_region = "den"
+
+[build]
+
+[env]
+  PUBLIC_HOST = "jessie-relay.fly.dev"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    type = "http"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
