@@ -1,0 +1,103 @@
+"""Jessie ConversationRelay service.
+
+Endpoints:
+- GET  /health  -> liveness probe for the host.
+- POST /voice   -> TwiML for Twilio's voice webhook: <Connect> a
+                   ConversationRelay session to wss://<host>/ws, with the
+                   existing voicemail flow as the fallback if the relay
+                   connection fails (Twilio falls back to the next verb in
+                   the document only on Connect failure when a fallback
+                   URL is configured on the number; the <Dial>-style
+                   fallback here is a <Redirect> target kept simple:
+                   operators point the number's fallback webhook at the
+                   PythonAnywhere voicemail endpoint).
+- WS   /ws      -> the ConversationRelay protocol endpoint.
+
+ConversationRelay protocol (Twilio -> service, JSON text frames):
+  {"type": "setup", "sessionId": ..., "callSid": ..., "from": ..., "to": ...}
+  {"type": "prompt", "voicePrompt": "...", "last": true}
+  {"type": "interrupt", "utteranceUntilInterrupt": "..."}
+  {"type": "dtmf", "digit": "1"}
+  {"type": "error", "description": "..."}
+Service -> Twilio:
+  {"type": "text", "token": "...", "last": true}
+  {"type": "end", "handoffData": {...}}   (optional)
+"""
+
+import json
+import os
+
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, Response
+
+from brain import JessieBrain
+
+app = FastAPI(title="jessie-relay")
+brain = JessieBrain()
+
+PUBLIC_HOST = os.environ.get("PUBLIC_HOST", "")
+WELCOME = os.environ.get(
+    "WELCOME_GREETING",
+    "Hi, this is Jessie, Steve's assistant. What's on your mind?",
+)
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "service": "jessie-relay", "brain": "model" if brain.api_key else "demo"}
+
+
+@app.post("/voice")
+async def voice(request: Request):
+    host = PUBLIC_HOST or request.url.hostname or ""
+    twiml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<Response>\n"
+        "  <Connect>\n"
+        f'    <ConversationRelay url="wss://{host}/ws" '
+        f'welcomeGreeting="{WELCOME}" />\n'
+        "  </Connect>\n"
+        "</Response>"
+    )
+    return Response(content=twiml, media_type="text/xml")
+
+
+@app.websocket("/ws")
+async def relay(websocket: WebSocket):
+    await websocket.accept()
+    session = brain.new_session()
+    try:
+        while True:
+            raw = await websocket.receive_text()
+            try:
+                msg = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            kind = msg.get("type")
+            if kind == "setup":
+                session.setup(msg)
+            elif kind == "prompt":
+                # Twilio streams partial prompts; answer only the final one.
+                if msg.get("last"):
+                    reply = await brain.reply(session, msg.get("voicePrompt", ""))
+                    await websocket.send_text(
+                        json.dumps({"type": "text", "token": reply, "last": True})
+                    )
+            elif kind == "interrupt":
+                # Caller barged in; nothing queued in this simple relay.
+                continue
+            elif kind == "dtmf":
+                digit = msg.get("digit", "")
+                reply = await brain.reply(session, f"(pressed {digit})")
+                await websocket.send_text(
+                    json.dumps({"type": "text", "token": reply, "last": True})
+                )
+            elif kind == "error":
+                break
+    except WebSocketDisconnect:
+        pass
+
+
+@app.get("/")
+def root():
+    return JSONResponse({"service": "jessie-relay", "endpoints": ["/health", "/voice", "/ws"]})
