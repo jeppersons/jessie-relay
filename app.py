@@ -40,6 +40,12 @@ WELCOME = os.environ.get(
     "WELCOME_GREETING",
     "Hi, this is Jessie, Steve's assistant. What's on your mind?",
 )
+# ConversationRelay TTS: without these, Twilio falls back to its default
+# (ElevenLabs) voice. Amazon Polly "Danielle" (neural, en-US, female) is
+# Steve's established TTS voice; ConversationRelay takes the bare
+# "Danielle-Neural" ID with ttsProvider="Amazon".
+TTS_PROVIDER = os.environ.get("TTS_PROVIDER", "Amazon")
+TTS_VOICE = os.environ.get("TTS_VOICE", "Danielle-Neural")
 
 
 @app.get("/health")
@@ -55,7 +61,8 @@ async def voice(request: Request):
         "<Response>\n"
         "  <Connect>\n"
         f'    <ConversationRelay url="wss://{host}/ws" '
-        f'welcomeGreeting="{WELCOME}" />\n'
+        f'welcomeGreeting="{WELCOME}" '
+        f'ttsProvider="{TTS_PROVIDER}" voice="{TTS_VOICE}" />\n'
         "  </Connect>\n"
         "</Response>"
     )
