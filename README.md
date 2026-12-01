@@ -28,7 +28,9 @@ Configured in `fly.toml` `[env]` (survives deploys; `app.py` reads
 `TTS_PROVIDER` / `TTS_VOICE`):
 
 - **Current (Steve's choice, Nov 30, 2026):** `TTS_PROVIDER=ElevenLabs`,
-  `TTS_VOICE=XnHmz6eOCiUa75F6ptsE` — Jessie's ElevenLabs voice.
+  `TTS_VOICE=XnHmz6eOCiUa75F6ptsE-v4` — Jessie's ElevenLabs voice (the
+  `-v4` model suffix is part of the voice value, per Twilio's
+  ConversationRelay voice-configuration docs).
 - **Fallback (one line):** `TTS_PROVIDER=Amazon`,
   `TTS_VOICE=Danielle-Neural` — Amazon Polly, the voice the line
   launched with.
@@ -41,7 +43,7 @@ ElevenLabs voice yet.
 
 Verify after any deploy: `POST https://jessie-relay.fly.dev/voice` —
 the returned TwiML should carry `ttsProvider="ElevenLabs"` and
-`voice="XnHmz6eOCiUa75F6ptsE"`.
+`voice="XnHmz6eOCiUa75F6ptsE-v4"`.
 
 ## Read-only tools (added Nov 30, 2026)
 

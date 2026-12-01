@@ -11,7 +11,7 @@ primary_region = "dfw"
   # One-line fallback if ever needed: TTS_PROVIDER = "Amazon",
   # TTS_VOICE = "Danielle-Neural" (Amazon Polly, the original voice).
   TTS_PROVIDER = "ElevenLabs"
-  TTS_VOICE = "XnHmz6eOCiUa75F6ptsE"
+  TTS_VOICE = "XnHmz6eOCiUa75F6ptsE-v4"
 
 [http_service]
   internal_port = 8080
