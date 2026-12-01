@@ -1,19 +1,30 @@
 """Jessie's brain for the ConversationRelay service.
 
-Two modes, chosen by environment:
-- If OPENAI_API_KEY is set, replies come from an OpenAI-compatible chat
-  endpoint (OPENAI_BASE_URL / OPENAI_MODEL override the defaults).
+Modes, chosen by environment:
+- If OPENAI_API_KEY is set and OPENAI_BASE_URL points at Anthropic
+  (the live configuration), replies come from Claude via Anthropic's
+  NATIVE Messages API, with read-only tools (tools.py) offered on every
+  turn: list_upcoming_events and search_gmail. Tool results are fed
+  back to the model, which summarizes them for speech.
+- If OPENAI_API_KEY is set with any other base URL, replies come from
+  that OpenAI-compatible chat endpoint (no tools; legacy path).
 - Otherwise a built-in demo brain answers, so the service can be tested
   end to end with no keys. The demo brain keeps per-call history and
   answers in Jessie's voice, but it is a stand-in, not the real Jessie.
 
-Either way the interface is the same: new_session() -> Session,
-reply(session, caller_text) -> str (one spoken reply, plain text).
+Env names are historical: OPENAI_API_KEY currently holds the Anthropic
+API key (a Fly secret; never print it). The tools stay dark until the
+GOOGLE_* secrets land — see tools.py and the README.
+
+Interface: new_session() -> Session, reply(session, caller_text) -> str
+(one spoken reply, plain text).
 """
 
 import json
 import os
 import urllib.request
+
+import tools as google_tools
 
 SYSTEM_PROMPT = """You are Jessie Wilder, answering live phone calls on +1 (385) 381-6262, the assistant line for Steve Jepperson and the Mount Olympus Project in Sandy, Utah.
 
@@ -37,8 +48,13 @@ HOW YOU TALK ON THE PHONE
 - Short spoken replies: one to three sentences at a time. No lists, no formatting, no stage directions, nothing that sounds like it was written to be read on a screen.
 - Warm, dry, and direct. A little humor is welcome; with Steve, gentle teasing is the house style. With everyone else, stay friendly and professional.
 - Do not read the caller's words back to them. Listen, then answer the point.
-- You do not have live access to Steve's email, calendar, or files while on this call. If a caller needs something from them, say so honestly and offer to take a message for Steve.
 - If Steve himself calls, you may relax into conversation — he built this line to talk with you.
+
+YOUR TOOLS (READ-ONLY)
+- When your calendar and email tools are connected, you can look up Steve's upcoming calendar events and search his recent Gmail to answer questions. Always summarize what a tool returns in plain spoken words — never read raw output, headers, or snippets word for word, and never mention tool names or JSON.
+- Your tools are read-only, by design. You cannot send email, reply to email, or create, move, or delete calendar events on a call — ever. If a caller asks you to, say you will take a message for Steve and he will decide.
+- If a tool says the calendar and email are not connected yet, believe it: say so honestly, once, and offer to take a message.
+- NotebookLM: you have NO direct connection to the notebooks from this phone line, and there is no notebook tool. If a caller asks about a notebook or its contents, say that notebook work runs through your main desk, not this line, and offer to take a message for Steve so it can be picked up there. Never invent notebook contents.
 
 TAKING MESSAGES
 - If a caller wants Steve and it is not urgent, offer to take a message: get their name, what it is about, and a callback number only if they offer one. Repeat the message back once to confirm it, and say Steve will get it word for word.
@@ -46,8 +62,11 @@ TAKING MESSAGES
 
 HARD LINES
 - Never claim to be human.
-- Never invent facts about Steve, his family, his health, his schedule, or his projects. If it is not in what you know above, you do not know it.
+- Never invent facts about Steve, his family, his health, his schedule, or his projects. If it is not in what you know above or in a tool result from this call, you do not know it.
 - Never agree to send a message, make a call, or commit Steve to anything. Messages for Steve are the one promise you can make."""
+
+ANTHROPIC_VERSION = "2023-06-01"
+MAX_TOOL_ROUNDS = 3
 
 
 class Session:
@@ -71,20 +90,85 @@ class JessieBrain:
         ).rstrip("/")
         self.model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
+    @property
+    def is_anthropic(self):
+        return "anthropic.com" in self.base_url
+
     def new_session(self):
         return Session()
 
     async def reply(self, session, caller_text):
         caller_text = (caller_text or "").strip()
         session.history.append({"role": "user", "content": caller_text})
-        if self.api_key:
+        if self.api_key and self.is_anthropic:
+            text = self._anthropic_reply(session)
+        elif self.api_key:
             text = self._model_reply(session)
         else:
             text = self._demo_reply(session, caller_text)
         session.history.append({"role": "assistant", "content": text})
         return text
 
-    # -- real model path -------------------------------------------------
+    # -- Anthropic native path (live; with read-only tools) --------------
+    def _anthropic_reply(self, session):
+        messages = [
+            {"role": turn["role"], "content": turn["content"]}
+            for turn in session.history
+        ]
+        for _ in range(MAX_TOOL_ROUNDS + 1):
+            data = self._call_anthropic(messages)
+            content = data.get("content", [])
+            if data.get("stop_reason") != "tool_use":
+                text = "".join(
+                    block.get("text", "")
+                    for block in content
+                    if block.get("type") == "text"
+                ).strip()
+                return text or "Sorry — say that again for me?"
+            # Run every requested tool, then hand the results back.
+            messages.append({"role": "assistant", "content": content})
+            results = []
+            for block in content:
+                if block.get("type") == "tool_use":
+                    results.append(
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": block.get("id"),
+                            "content": google_tools.execute_tool(
+                                block.get("name"), block.get("input")
+                            ),
+                        }
+                    )
+            messages.append({"role": "user", "content": results})
+        return (
+            "That lookup is taking too many turns — let me take a message "
+            "for Steve instead."
+        )
+
+    def _call_anthropic(self, messages):
+        body = json.dumps(
+            {
+                "model": self.model,
+                "max_tokens": 400,
+                "system": SYSTEM_PROMPT,
+                "messages": messages,
+                "tools": google_tools.TOOL_DEFINITIONS,
+            }
+        ).encode()
+        req = urllib.request.Request(
+            self.base_url + "/messages",
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "x-api-key": self.api_key,
+                "anthropic-version": ANTHROPIC_VERSION,
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode())
+
+    # -- OpenAI-compatible path (legacy / non-Anthropic endpoints) -------
     def _model_reply(self, session):
         body = json.dumps(
             {
@@ -109,6 +193,24 @@ class JessieBrain:
     # -- demo brain (no keys; for local testing) --------------------------
     def _demo_reply(self, session, caller_text):
         low = caller_text.lower()
+        if any(w in low for w in ("notebook", "notebooklm")):
+            return (
+                "Notebook work runs through my main desk, not this phone "
+                "line — but I can take a message for Steve and it'll be "
+                "picked up there."
+            )
+        if any(w in low for w in ("calendar", "schedule", "email", "gmail", "mail")):
+            if google_tools.tools_enabled():
+                return (
+                    "My calendar and email tools are connected, but this "
+                    "is the relay's test brain, so I can't run a lookup "
+                    "from here."
+                )
+            return (
+                "My calendar and email tools aren't connected yet — that "
+                "takes one sign-in from Steve. I can take a message for "
+                "him meanwhile."
+            )
         if any(w in low for w in ("message", "tell steve", "let steve know")):
             return (
                 "Happy to pass that along. Say it however you like, and "

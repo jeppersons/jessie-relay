@@ -31,6 +31,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 
 from brain import JessieBrain
+import tools as google_tools
 
 app = FastAPI(title="jessie-relay")
 brain = JessieBrain()
@@ -50,7 +51,12 @@ TTS_VOICE = os.environ.get("TTS_VOICE", "Danielle-Neural")
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "jessie-relay", "brain": "model" if brain.api_key else "demo"}
+    return {
+        "ok": True,
+        "service": "jessie-relay",
+        "brain": "model" if brain.api_key else "demo",
+        "tools": google_tools.tools_status(),
+    }
 
 
 @app.post("/voice")
