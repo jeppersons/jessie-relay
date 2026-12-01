@@ -186,8 +186,18 @@ Code reaches Fly through GitHub: push to `main` in
 image, then deploy with flyctl:
 
 ```
+cd ~/workspace/jessie-relay   # REQUIRED — see below
 ~/.fly/bin/flyctl deploy -a jessie-relay --image ghcr.io/jeppersons/jessie-relay:latest
 ```
+
+**Deploy from the repo directory, always.** Dec 1, 2026 lesson: a
+deploy run from any other directory silently ignores the local
+`fly.toml` (flyctl falls back to the app's stored config) — the image
+updated but the `[mounts]` section never landed, so `/data` was
+ephemeral rootfs and the first stored phone message vanished on
+restart. The fix was a deploy from this directory, which attached
+volume `phone_data` to a fresh machine; durability was then verified
+by restarting the machine and re-reading the store.
 
 Set as Fly secrets / env:
 
