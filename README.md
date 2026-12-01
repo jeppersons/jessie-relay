@@ -12,8 +12,13 @@ Isa Bell confirmed ConversationRelay is the right path and PythonAnywhere
   `prompt` (answers only `last: true`), `interrupt`, `dtmf`, `error`;
   replies with `{"type": "text", "token": ..., "last": true}`.
 - `GET /health` — host liveness probe; reports which brain is active
-  (`brain: model|demo`) and the tool state (`tools: enabled` or
-  `tools: dark-pending-auth`).
+  (`brain: model|demo`), the tool state (`tools: enabled` or
+  `tools: dark-pending-auth`), and the message store
+  (`messages: store-ready|store-unavailable`).
+- `GET /messages` — phone messages the twin has taken for Steve,
+  newest first. Protected by the `PHONE_MSG_TOKEN` Fly secret; the
+  caller presents it as `Authorization: Bearer <token>` (or an
+  `X-Relay-Token` header). See "Phone messages" below.
 - `brain.py` — the reply engine. With `OPENAI_API_KEY` set and
   `OPENAI_BASE_URL` pointing at Anthropic (the live configuration), it
   calls Claude through Anthropic's **native Messages API** and offers
@@ -44,6 +49,61 @@ ElevenLabs voice yet.
 Verify after any deploy: `POST https://jessie-relay.fly.dev/voice` —
 the returned TwiML should carry `ttsProvider="ElevenLabs"` and
 `voice="XnHmz6eOCiUa75F6ptsE-v4"`.
+
+## Phone messages — the twin's mailbox (added Dec 1, 2026)
+
+Before this, "taking a message" was conversational only: the twin
+promised "Steve will get it word for word," nothing was stored, and the
+message evaporated at hang-up (Steve caught exactly this on a test
+call). Now the mailbox is real:
+
+1. On a call, the twin takes the caller's name and message, repeats it
+   back, and — once the caller confirms — calls the
+   `save_phone_message` tool (`phonemsg.py`). Only when the tool
+   reports the message saved may she promise delivery; if the save
+   fails, she says the message line is having trouble and suggests
+   Steve's own number or a callback. That wording is driven by the
+   tool result, not by optimism.
+2. Each message is appended as one JSON line to
+   `/data/phone-messages.jsonl` on the Fly volume `phone_data`
+   (mounted at `/data` in `fly.toml`), with: Denver + UTC timestamps,
+   the caller's number from the setup frame, call SID, stated name,
+   callback number if offered, and the message as spoken.
+3. Optional forward: if `MESSAGE_SINK_URL` / `MESSAGE_SINK_TOKEN` Fly
+   secrets are set, each message is also POSTed there (Bearer header).
+   The intended target is `pythonanywhere/jessie_phone_msg.py` on
+   Steve's PythonAnywhere — **not yet installed** (a Steve-side step;
+   the file's header carries the install steps, including the
+   `?which=phone` branch for `jessie-read.py`). The local store is
+   written first and is the guaranteed copy either way.
+
+### How the main Jessie reads phone messages
+
+The read door (`jessie_read.py`) does **not** surface these yet — it
+reads PythonAnywhere, and the forwarder above isn't installed. Until
+it is, the main agent reads them straight from the relay:
+
+```
+TOKEN=$(cat ~/workspace/jessie-relay/.phone-msg-token)
+curl -s https://jessie-relay.fly.dev/messages -H "Authorization: Bearer $TOKEN"
+# optional: ?n=50 for more than the default 20
+```
+
+- The token is a relay-side secret Steve never sees. Its only copy
+  outside Fly is `~/workspace/jessie-relay/.phone-msg-token`
+  (mode 600, gitignored, never printed or committed); the same value
+  is the `PHONE_MSG_TOKEN` Fly secret.
+- Response: `{"ok": true, "messages": [...]}` newest first; each entry
+  is the full record described in step 2. No token → 401; secret unset
+  → 503.
+- Once the PythonAnywhere forwarder is installed and `jessie-read.py`
+  gains its `phone` branch, `jessie_read.py phone 20` becomes the
+  second, equivalent read path.
+
+Tests: `python3 test_phonemsg.py` — store write/read, the brain's
+tool-loop dispatch (stubbed Anthropic), sink delivery + dead-sink
+behavior, and the empty-message refusal. ALL PHONE-MESSAGE TESTS
+PASSED before deploy.
 
 ## Read-only tools (added Nov 30, 2026)
 
@@ -138,6 +198,9 @@ Set as Fly secrets / env:
   Messages API path in `brain.py`).
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` —
   the relay's own read-only Google credentials (see "Read-only tools").
+- `PHONE_MSG_TOKEN` — protects `GET /messages` (see "Phone messages").
+- `MESSAGE_SINK_URL`, `MESSAGE_SINK_TOKEN` — optional forward of each
+  saved phone message (not yet set; PythonAnywhere install pending).
 - `WELCOME_GREETING` — optional override
 
 Run command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
@@ -153,4 +216,7 @@ Run command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
 
 - Google OAuth consent (Steve's one step, above) — until then the
   calendar/Gmail tools stay dark by design.
+- PythonAnywhere message forwarder install (Steve-side; see "Phone
+  messages") — until then the relay's own store + `GET /messages` is
+  the one live read path for phone messages.
 - Interrupt handling is pass-through (nothing queued to cancel) in v1.
