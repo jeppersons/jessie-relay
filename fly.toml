@@ -19,6 +19,10 @@ primary_region = "dfw"
   TTS_PROVIDER = "Amazon"
   TTS_VOICE = "Danielle-Neural"
 
+[mounts]
+  source = "phone_data"
+  destination = "/data"
+
 [http_service]
   internal_port = 8080
   force_https = true

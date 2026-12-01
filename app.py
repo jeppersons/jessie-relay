@@ -32,6 +32,7 @@ from fastapi.responses import JSONResponse, Response
 
 from brain import JessieBrain
 import tools as google_tools
+import phonemsg
 
 app = FastAPI(title="jessie-relay")
 brain = JessieBrain()
@@ -56,7 +57,31 @@ def health():
         "service": "jessie-relay",
         "brain": "model" if brain.api_key else "demo",
         "tools": google_tools.tools_status(),
+        "messages": "store-ready" if phonemsg.store_ready() else "store-unavailable",
     }
+
+
+@app.get("/messages")
+def messages(request: Request, n: int = 20):
+    """Phone messages the twin has taken for Steve, newest first.
+
+    Protected by the PHONE_MSG_TOKEN secret (Fly secret; the main
+    Jessie holds the only copy). Accepts the token as an
+    `Authorization: Bearer <token>` header or `X-Relay-Token` header.
+    """
+    expected = os.environ.get("PHONE_MSG_TOKEN", "")
+    if not expected:
+        return JSONResponse(
+            {"ok": False, "error": "messages endpoint not configured"},
+            status_code=503,
+        )
+    supplied = request.headers.get("x-relay-token", "")
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        supplied = auth[7:]
+    if supplied != expected:
+        return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+    return {"ok": True, "messages": phonemsg.read_messages(limit=n)}
 
 
 @app.post("/voice")
@@ -113,4 +138,4 @@ async def relay(websocket: WebSocket):
 
 @app.get("/")
 def root():
-    return JSONResponse({"service": "jessie-relay", "endpoints": ["/health", "/voice", "/ws"]})
+    return JSONResponse({"service": "jessie-relay", "endpoints": ["/health", "/voice", "/ws", "/messages"]})

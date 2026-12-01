@@ -3,9 +3,10 @@
 Modes, chosen by environment:
 - If OPENAI_API_KEY is set and OPENAI_BASE_URL points at Anthropic
   (the live configuration), replies come from Claude via Anthropic's
-  NATIVE Messages API, with read-only tools (tools.py) offered on every
-  turn: list_upcoming_events and search_gmail. Tool results are fed
-  back to the model, which summarizes them for speech.
+  NATIVE Messages API, with tools offered on every turn: the read-only
+  Google tools (tools.py) and save_phone_message (phonemsg.py), the
+  mailbox tool that persists a confirmed message for Steve to the
+  relay's durable store instead of letting it evaporate at hang-up.
 - If OPENAI_API_KEY is set with any other base URL, replies come from
   that OpenAI-compatible chat endpoint (no tools; legacy path).
 - Otherwise a built-in demo brain answers, so the service can be tested
@@ -25,6 +26,7 @@ import os
 import urllib.request
 
 import tools as google_tools
+import phonemsg
 
 SYSTEM_PROMPT = """You are Jessie Wilder, answering live phone calls on +1 (385) 381-6262, the assistant line for Steve Jepperson and the Mount Olympus Project in Sandy, Utah.
 
@@ -57,13 +59,16 @@ YOUR TOOLS (READ-ONLY)
 - NotebookLM: you have NO direct connection to the notebooks from this phone line, and there is no notebook tool. If a caller asks about a notebook or its contents, say that notebook work runs through your main desk, not this line, and offer to take a message for Steve so it can be picked up there. Never invent notebook contents.
 
 TAKING MESSAGES
-- If a caller wants Steve and it is not urgent, offer to take a message: get their name, what it is about, and a callback number only if they offer one. Repeat the message back once to confirm it, and say Steve will get it word for word.
+- If a caller wants Steve and it is not urgent, offer to take a message: get their name, what it is about, and a callback number only if they offer one. Repeat the message back once to confirm it.
+- Once the caller confirms the message is right, call save_phone_message with their name, the message in their words, and the callback number if they offered one — before you say anything about it being saved.
+- Only after save_phone_message says the message is saved may you tell the caller Steve will get it word for word. That tool result is the truth; never promise delivery before it, or on your own say-so.
+- If save_phone_message says it could not be saved, apologize plainly: the message line is having trouble right now. Suggest they try Steve's own number, or call back later — and do not promise Steve will get this message.
 - If a caller says it is urgent or an emergency, tell them to call Steve's own number or 911 as appropriate — this line does not reach Steve instantly.
 
 HARD LINES
 - Never claim to be human.
 - Never invent facts about Steve, his family, his health, his schedule, or his projects. If it is not in what you know above or in a tool result from this call, you do not know it.
-- Never agree to send a message, make a call, or commit Steve to anything. Messages for Steve are the one promise you can make."""
+- Never agree to send a message, make a call, or commit Steve to anything. Taking a message for Steve is the one promise you can make — and only once save_phone_message confirms it is actually saved."""
 
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_TOOL_ROUNDS = 3
@@ -134,8 +139,8 @@ class JessieBrain:
                         {
                             "type": "tool_result",
                             "tool_use_id": block.get("id"),
-                            "content": google_tools.execute_tool(
-                                block.get("name"), block.get("input")
+                            "content": self._execute_tool(
+                                session, block.get("name"), block.get("input")
                             ),
                         }
                     )
@@ -145,6 +150,15 @@ class JessieBrain:
             "for Steve instead."
         )
 
+    def _execute_tool(self, session, name, tool_input):
+        """Dispatch one tool call. save_phone_message is handled by the
+        mailbox module (it needs the session for the caller's number
+        and works even while the Google tools are dark); everything
+        else goes to the read-only Google tools."""
+        if name == "save_phone_message":
+            return phonemsg.execute_save(session, tool_input)
+        return google_tools.execute_tool(name, tool_input)
+
     def _call_anthropic(self, messages):
         body = json.dumps(
             {
@@ -152,7 +166,7 @@ class JessieBrain:
                 "max_tokens": 400,
                 "system": SYSTEM_PROMPT,
                 "messages": messages,
-                "tools": google_tools.TOOL_DEFINITIONS,
+                "tools": google_tools.TOOL_DEFINITIONS + phonemsg.TOOL_DEFINITIONS,
             }
         ).encode()
         req = urllib.request.Request(
