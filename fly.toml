@@ -5,6 +5,13 @@ primary_region = "dfw"
 
 [env]
   PUBLIC_HOST = "jessie-relay.fly.dev"
+  # Spoken voice (Steve's choice, Nov 30, 2026): ElevenLabs, Jessie's voice.
+  # NOTE: Twilio will only actually speak ElevenLabs once Steve registers
+  # his ElevenLabs API key on the Twilio side (Console voice/TTS settings).
+  # One-line fallback if ever needed: TTS_PROVIDER = "Amazon",
+  # TTS_VOICE = "Danielle-Neural" (Amazon Polly, the original voice).
+  TTS_PROVIDER = "ElevenLabs"
+  TTS_VOICE = "XnHmz6eOCiUa75F6ptsE"
 
 [http_service]
   internal_port = 8080

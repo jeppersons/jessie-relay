@@ -22,6 +22,27 @@ Isa Bell confirmed ConversationRelay is the right path and PythonAnywhere
   a key it runs a demo brain so the pipe can be tested end to end. The
   demo brain is a stand-in, not the real Jessie.
 
+## Spoken voice (TTS)
+
+Configured in `fly.toml` `[env]` (survives deploys; `app.py` reads
+`TTS_PROVIDER` / `TTS_VOICE`):
+
+- **Current (Steve's choice, Nov 30, 2026):** `TTS_PROVIDER=ElevenLabs`,
+  `TTS_VOICE=XnHmz6eOCiUa75F6ptsE` — Jessie's ElevenLabs voice.
+- **Fallback (one line):** `TTS_PROVIDER=Amazon`,
+  `TTS_VOICE=Danielle-Neural` — Amazon Polly, the voice the line
+  launched with.
+
+Known limit: Twilio ConversationRelay only actually speaks with
+ElevenLabs once **Steve registers his ElevenLabs API key on the Twilio
+side** (Twilio Console → voice/TTS settings). Until that Steve step is
+done, the Fly-side config above is in place but Twilio cannot use the
+ElevenLabs voice yet.
+
+Verify after any deploy: `POST https://jessie-relay.fly.dev/voice` —
+the returned TwiML should carry `ttsProvider="ElevenLabs"` and
+`voice="XnHmz6eOCiUa75F6ptsE"`.
+
 ## Read-only tools (added Nov 30, 2026)
 
 `tools.py` gives the phone brain exactly two tools, both **read-only**:
