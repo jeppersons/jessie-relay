@@ -11,6 +11,13 @@ Endpoints:
                    fallback here is a <Redirect> target kept simple:
                    operators point the number's fallback webhook at the
                    PythonAnywhere voicemail endpoint).
+- POST /call-me -> token-protected: place an OUTBOUND call from
+                   Jessie's number to an allowlisted number (see
+                   outbound.py). The call's TwiML URL is /voice-outbound.
+- GET|POST /voice-outbound -> ConversationRelay TwiML for outbound
+                   calls; passes the parked brief to the session as a
+                   <Parameter name="brief"> (arrives in the setup frame
+                   under customParameters).
 - WS   /ws      -> the ConversationRelay protocol endpoint.
 
 ConversationRelay protocol (Twilio -> service, JSON text frames):
@@ -27,11 +34,14 @@ Service -> Twilio:
 import asyncio
 import json
 import os
+import urllib.parse
+from xml.sax.saxutils import quoteattr
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 
 from brain import JessieBrain
+import outbound
 import tools as google_tools
 import phonemsg
 import sweep
@@ -63,18 +73,17 @@ def health():
     }
 
 
-@app.get("/messages")
-def messages(request: Request, n: int = 20):
-    """Phone messages the twin has taken for Steve, newest first.
-
-    Protected by the PHONE_MSG_TOKEN secret (Fly secret; the main
-    Jessie holds the only copy). Accepts the token as an
+def _token_error(request: Request):
+    """Shared PHONE_MSG_TOKEN check for the protected endpoints
+    (/messages, /call-me). Returns a JSONResponse error, or None when
+    the caller presented the right token — as an
     `Authorization: Bearer <token>` header or `X-Relay-Token` header.
+    The token is a Fly secret; the main Jessie holds the only copy.
     """
     expected = os.environ.get("PHONE_MSG_TOKEN", "")
     if not expected:
         return JSONResponse(
-            {"ok": False, "error": "messages endpoint not configured"},
+            {"ok": False, "error": "endpoint not configured"},
             status_code=503,
         )
     supplied = request.headers.get("x-relay-token", "")
@@ -83,23 +92,158 @@ def messages(request: Request, n: int = 20):
         supplied = auth[7:]
     if supplied != expected:
         return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+    return None
+
+
+@app.get("/messages")
+def messages(request: Request, n: int = 20):
+    """Phone messages the twin has taken for Steve, newest first.
+
+    Protected by the PHONE_MSG_TOKEN secret (Fly secret; the main
+    Jessie holds the only copy). Accepts the token as an
+    `Authorization: Bearer <token>` header or `X-Relay-Token` header.
+    """
+    error = _token_error(request)
+    if error is not None:
+        return error
     return {"ok": True, "messages": phonemsg.read_messages(limit=n)}
+
+
+def _relay_twiml(host, greeting, brief=""):
+    """ConversationRelay TwiML. With a brief (outbound calls), it
+    rides as a <Parameter> child of <ConversationRelay> and arrives
+    in the WebSocket setup frame under customParameters. All
+    attribute values are XML-escaped via quoteattr."""
+    parameter = ""
+    if brief:
+        parameter = (
+            "\n      <Parameter name=\"brief\" value="
+            + quoteattr(brief)
+            + " />"
+        )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<Response>\n"
+        "  <Connect>\n"
+        f"    <ConversationRelay url=\"wss://{host}/ws\" "
+        f"welcomeGreeting={quoteattr(greeting)} "
+        f'ttsProvider="{TTS_PROVIDER}" voice="{TTS_VOICE}">'
+        f"{parameter}\n"
+        "    </ConversationRelay>\n"
+        "  </Connect>\n"
+        "</Response>"
+    )
 
 
 @app.post("/voice")
 async def voice(request: Request):
     host = PUBLIC_HOST or request.url.hostname or ""
-    twiml = (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        "<Response>\n"
-        "  <Connect>\n"
-        f'    <ConversationRelay url="wss://{host}/ws" '
-        f'welcomeGreeting="{WELCOME}" '
-        f'ttsProvider="{TTS_PROVIDER}" voice="{TTS_VOICE}" />\n'
-        "  </Connect>\n"
-        "</Response>"
+    return Response(
+        content=_relay_twiml(host, WELCOME), media_type="text/xml"
     )
-    return Response(content=twiml, media_type="text/xml")
+
+
+@app.post("/call-me")
+async def call_me(request: Request):
+    """Place an outbound call from Jessie's number.
+
+    Token-protected like /messages. JSON body:
+    {"to": "+1...", "brief": "why she's calling"} (brief optional).
+
+    Safety: only ALLOWED_CALL_NUMBERS (env; default Steve's mobile
+    only) may be dialed — anything else is a 403 before Twilio is
+    touched. Without TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN (Fly
+    secrets) the endpoint answers 503, so it is safe to deploy
+    before the secrets exist. The brief is parked in outbound.py's
+    store for /voice-outbound to consume when Twilio fetches it.
+    """
+    error = _token_error(request)
+    if error is not None:
+        return error
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 - a non-JSON body is a client error
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    to = outbound.normalize_number(str(body.get("to", "")))
+    brief = str(body.get("brief", "") or "").strip()
+    if not to:
+        return JSONResponse(
+            {"ok": False, "error": "missing 'to' number"}, status_code=400
+        )
+    if not outbound.is_allowed(to):
+        return JSONResponse(
+            {"ok": False, "error": "number not on the call allowlist"},
+            status_code=403,
+        )
+    if not outbound.configured():
+        return JSONResponse(
+            {"ok": False, "error": "twilio credentials not configured"},
+            status_code=503,
+        )
+    host = PUBLIC_HOST or request.url.hostname or ""
+    # Park the brief BEFORE placing the call: Twilio fetches the
+    # TwiML URL as the call connects, and it must find the brief.
+    outbound.store_brief(to, brief)
+    status, data = await asyncio.to_thread(
+        outbound.create_call, to, f"https://{host}/voice-outbound"
+    )
+    if status >= 400 or not data.get("sid"):
+        outbound.drop_brief(to)
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": data.get("message", "Twilio could not place the call"),
+                "twilio_status": status,
+            },
+            status_code=502,
+        )
+    return {
+        "ok": True,
+        "call_sid": data.get("sid"),
+        "status": data.get("status"),
+        "to": to,
+        "from": outbound.from_number(),
+    }
+
+
+@app.api_route("/voice-outbound", methods=["GET", "POST"])
+async def voice_outbound(request: Request):
+    """ConversationRelay TwiML for OUTBOUND calls.
+
+    Twilio requests this URL (form fields on POST, query on GET)
+    when the placed call connects; the callee number is `To`.
+    Consumes the brief /call-me parked for that number and passes
+    it to the session as a <Parameter>. The greeting says she's the
+    one calling; with a brief, her first brain reply opens with the
+    purpose (see brain.Session.setup / JessieBrain._system_prompt).
+    """
+    host = PUBLIC_HOST or request.url.hostname or ""
+    params = dict(request.query_params)
+    if request.method == "POST":
+        # Parse the form body by hand: Starlette's form parser needs
+        # the python-multipart package, which is NOT in
+        # requirements.txt — relying on it would silently drop the
+        # brief in production. Twilio posts plain form-urlencoded.
+        try:
+            raw = (await request.body()).decode("utf-8", "replace")
+            for key, values in urllib.parse.parse_qs(raw).items():
+                if values:
+                    params[key] = values[0]
+        except Exception:  # noqa: BLE001 - body parse must not break the call
+            pass
+    brief = outbound.consume_brief(params.get("To", ""))
+    greeting = "Hi, this is Jessie, Steve's assistant. I hope it's a good moment — I'm the one calling you this time."
+    if brief:
+        short = brief if len(brief) <= 120 else brief[:117].rstrip() + "…"
+        greeting = (
+            "Hi, this is Jessie, Steve's assistant — calling about "
+            + short
+        )
+    return Response(
+        content=_relay_twiml(host, greeting, brief), media_type="text/xml"
+    )
 
 
 @app.websocket("/ws")
@@ -153,4 +297,4 @@ async def relay(websocket: WebSocket):
 
 @app.get("/")
 def root():
-    return JSONResponse({"service": "jessie-relay", "endpoints": ["/health", "/voice", "/ws", "/messages"]})
+    return JSONResponse({"service": "jessie-relay", "endpoints": ["/health", "/voice", "/ws", "/messages", "/call-me", "/voice-outbound"]})

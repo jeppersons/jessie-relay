@@ -120,6 +120,64 @@ tool-loop dispatch (stubbed Anthropic), sink delivery + dead-sink
 behavior, and the empty-message refusal. ALL PHONE-MESSAGE TESTS
 PASSED before deploy.
 
+## Outbound calls (added Dec 1, 2026)
+
+The twin can now call OUT, not just answer. Built in `outbound.py`,
+wired into `app.py`:
+
+- `POST /call-me` — token-protected exactly like `/messages` (the
+  `PHONE_MSG_TOKEN` secret, Bearer or `X-Relay-Token` header; no
+  token configured → 503, wrong token → 401). JSON body:
+  `{"to": "+1...", "brief": "why she's calling / what to ask"}` —
+  the brief is optional. On success it returns Twilio's call SID
+  and status.
+- **Allowlist (hard rule):** only numbers in `ALLOWED_CALL_NUMBERS`
+  (env, comma-separated; default is Steve's mobile, +18017079100,
+  and nothing else) may be dialed. Anything else gets a 403 before
+  Twilio is touched. Widening who Jessie can call means editing
+  that one env value — a deliberate act, never a default.
+- The call is placed through Twilio's REST API
+  (`POST /2010-04-01/Accounts/{SID}/Calls.json`, basic auth) from
+  Jessie's number (+13853816262, overridable via
+  `TWILIO_FROM_NUMBER`), with the call's TwiML URL pointing at this
+  service's `/voice-outbound`.
+- `GET|POST /voice-outbound` — the ConversationRelay TwiML for
+  outbound calls. The brief can't ride the Twilio API call, so
+  `/call-me` parks it in a short-lived in-memory store keyed by the
+  callee number (one use, ~10-minute expiry); `/voice-outbound`
+  consumes it and passes it as a `<Parameter name="brief">` inside
+  `<ConversationRelay>`, which arrives in the WebSocket setup frame
+  under `customParameters`. `brain.py` stores it on the session and
+  folds it into the system prompt ("You placed this call yourself.
+  Purpose: …"), and the outbound greeting itself opens with the
+  purpose. (Implementation note: the form body is parsed by hand —
+  Starlette's form parser needs python-multipart, which is not in
+  requirements.txt.)
+- Tests: `python3 test_outbound.py` — auth failure, allowlist
+  rejection, missing-secrets 503, brief store set/consume/expiry,
+  and a simulated outbound setup frame reaching the brain. The
+  Twilio call is stubbed; no real call is ever placed in tests.
+
+### Arming it (the one remaining Steve step)
+
+**Deploying this code is safe right now**: without the Twilio
+secrets, `/call-me` answers 503 ("twilio credentials not
+configured") and nothing can dial. Live dialing starts only when
+these Fly secrets are set:
+
+- `TWILIO_ACCOUNT_SID` — the account SID (a public identifier).
+- `TWILIO_AUTH_TOKEN` — the secret. Steve holds the value; it must
+  be pasted transiently by him (or set by him) — never read it out
+  of any file, vault, or PythonAnywhere, and never commit it.
+- Optional: `TWILIO_FROM_NUMBER`, `ALLOWED_CALL_NUMBERS`.
+
+```
+~/.fly/bin/flyctl secrets set TWILIO_ACCOUNT_SID=<sid> TWILIO_AUTH_TOKEN=<token> -a jessie-relay
+```
+
+Then deploy as usual (push to GitHub `main`, flyctl deploy from
+this directory) and place a test call to Steve's phone.
+
 ## Read-only tools (added Nov 30, 2026)
 
 `tools.py` gives the phone brain exactly two tools, both **read-only**:
@@ -224,6 +282,8 @@ Set as Fly secrets / env:
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` —
   the relay's own read-only Google credentials (see "Read-only tools").
 - `PHONE_MSG_TOKEN` — protects `GET /messages` (see "Phone messages").
+- `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` — arm outbound calling
+  (see "Outbound calls"); unset = `/call-me` answers 503, nothing dials.
 - `MESSAGE_SINK_URL`, `MESSAGE_SINK_TOKEN` — optional forward of each
   saved phone message (not yet set; PythonAnywhere install pending).
 - `WELCOME_GREETING` — optional override
@@ -239,6 +299,9 @@ Run command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
 
 ## Not yet done
 
+- Outbound calling is built and tested but NOT armed or deployed:
+  it needs the `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` Fly
+  secrets (Steve's one step, see "Outbound calls") plus a deploy.
 - Google OAuth consent (Steve's one step, above) — until then the
   calendar/Gmail tools stay dark by design.
 - PythonAnywhere message forwarder install (Steve-side; see "Phone

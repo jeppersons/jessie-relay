@@ -79,6 +79,10 @@ class Session:
         self.call_sid = None
         self.from_number = None
         self.to_number = None
+        # Outbound calls only: why SHE placed this call, parked by
+        # /call-me and delivered as a ConversationRelay <Parameter>
+        # (see outbound.py). Empty on inbound calls.
+        self.brief = ""
         self.history = []  # [{"role": "user"/"assistant", "content": str}]
         # Messages confirmed saved during THIS call (via the
         # save_phone_message tool). The end-of-call sweep in sweep.py
@@ -90,6 +94,9 @@ class Session:
         self.call_sid = msg.get("callSid")
         self.from_number = msg.get("from")
         self.to_number = msg.get("to")
+        params = msg.get("customParameters") or {}
+        if isinstance(params, dict):
+            self.brief = str(params.get("brief", "") or "").strip()
 
 
 class JessieBrain:
@@ -119,6 +126,23 @@ class JessieBrain:
         session.history.append({"role": "assistant", "content": text})
         return text
 
+    def _system_prompt(self, session):
+        """SYSTEM_PROMPT, plus — on an outbound call — the brief she
+        was given when the call was placed, so her first real reply
+        opens with the purpose instead of a generic hello."""
+        brief = (getattr(session, "brief", "") or "").strip()
+        if not brief:
+            return SYSTEM_PROMPT
+        return (
+            SYSTEM_PROMPT
+            + "\n\nTHIS CALL: You placed this call yourself — the person "
+            "did not call you. Purpose of the call: "
+            + brief
+            + "\nOpen with that purpose right after your greeting, in "
+            "one short spoken sentence, then carry on the conversation "
+            "from there."
+        )
+
     # -- Anthropic native path (live; with read-only tools) --------------
     def _anthropic_reply(self, session):
         messages = [
@@ -126,7 +150,7 @@ class JessieBrain:
             for turn in session.history
         ]
         for _ in range(MAX_TOOL_ROUNDS + 1):
-            data = self._call_anthropic(messages)
+            data = self._call_anthropic(messages, session)
             content = data.get("content", [])
             if data.get("stop_reason") != "tool_use":
                 text = "".join(
@@ -250,12 +274,12 @@ class JessieBrain:
             "callback_number": str(parsed.get("callback_number", "")).strip(),
         }
 
-    def _call_anthropic(self, messages):
+    def _call_anthropic(self, messages, session=None):
         body = json.dumps(
             {
                 "model": self.model,
                 "max_tokens": 400,
-                "system": SYSTEM_PROMPT,
+                "system": self._system_prompt(session) if session else SYSTEM_PROMPT,
                 "messages": messages,
                 "tools": google_tools.TOOL_DEFINITIONS + phonemsg.TOOL_DEFINITIONS,
             }
@@ -278,7 +302,9 @@ class JessieBrain:
         body = json.dumps(
             {
                 "model": self.model,
-                "messages": [{"role": "system", "content": SYSTEM_PROMPT}]
+                "messages": [
+                    {"role": "system", "content": self._system_prompt(session)}
+                ]
                 + session.history,
             }
         ).encode()
@@ -329,6 +355,12 @@ class JessieBrain:
         if any(w in low for w in ("bye", "goodbye", "that's all")):
             return "Goodbye for now — and thanks for calling."
         if len(session.history) <= 1:
+            brief = (getattr(session, "brief", "") or "").strip()
+            if brief:
+                return (
+                    "Hi, this is Jessie, Steve's assistant — I'm calling "
+                    "about this: " + brief + " How does that sound?"
+                )
             return (
                 "Hello, this is Jessie. I can take a message for Steve, "
                 "answer what I know, or just talk through whatever you "
