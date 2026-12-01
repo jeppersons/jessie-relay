@@ -13,6 +13,11 @@ How it works now:
   back. The tool result is the source of truth for what she may say:
   ok=True means the message is durably stored and she may promise
   delivery; ok=False means she must use the trouble/fallback wording.
+- Backstop (added Dec 1, 2026): saving no longer depends solely on
+  the model remembering the tool. When a call ends, sweep.py scans
+  the transcript deterministically and saves any message the caller
+  left that was not already saved in-call (records carry
+  source="end-of-call-sweep"). See sweep.py.
 - Every saved message is appended as one JSON line to an append-only
   store: PHONE_MSG_FILE if set, else /data/phone-messages.jsonl when
   the Fly volume is mounted at /data, else ./phone-messages.jsonl next
@@ -124,8 +129,14 @@ def _forward_to_sink(record):
         return f"failed:{exc}"
 
 
-def save_message(session, caller_name, message, callback_number=""):
-    """Persist one confirmed phone message. Returns a result dict."""
+def save_message(session, caller_name, message, callback_number="", source="in-call-tool"):
+    """Persist one confirmed phone message. Returns a result dict.
+
+    `source` records how the message reached the store: "in-call-tool"
+    when the conversational model invoked save_phone_message during
+    the call, "end-of-call-sweep" when the deterministic sweep in
+    sweep.py recovered it from the transcript after hang-up.
+    """
     now_utc = datetime.now(timezone.utc)
     record = {
         "id": uuid.uuid4().hex,
@@ -136,6 +147,7 @@ def save_message(session, caller_name, message, callback_number=""):
         "caller_name": (caller_name or "").strip(),
         "callback_number": (callback_number or "").strip(),
         "message": (message or "").strip(),
+        "source": source,
     }
     if not record["caller_name"] or not record["message"]:
         return {"ok": False, "error": "name_and_message_required"}

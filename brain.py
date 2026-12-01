@@ -80,6 +80,11 @@ class Session:
         self.from_number = None
         self.to_number = None
         self.history = []  # [{"role": "user"/"assistant", "content": str}]
+        # Messages confirmed saved during THIS call (via the
+        # save_phone_message tool). The end-of-call sweep in sweep.py
+        # reads this to dedupe: it never saves a second copy of a
+        # message the tool already stored.
+        self.saved_messages = []  # [{"caller_name": str, "message": str}]
 
     def setup(self, msg):
         self.call_sid = msg.get("callSid")
@@ -156,8 +161,94 @@ class JessieBrain:
         and works even while the Google tools are dark); everything
         else goes to the read-only Google tools."""
         if name == "save_phone_message":
-            return phonemsg.execute_save(session, tool_input)
+            result = phonemsg.execute_save(session, tool_input)
+            try:
+                parsed = json.loads(result)
+            except (TypeError, json.JSONDecodeError):
+                parsed = {}
+            if parsed.get("ok"):
+                saved = getattr(session, "saved_messages", None)
+                if saved is None:
+                    saved = session.saved_messages = []
+                saved.append(
+                    {
+                        "caller_name": (tool_input or {}).get("caller_name", ""),
+                        "message": (tool_input or {}).get("message", ""),
+                    }
+                )
+            return result
         return google_tools.execute_tool(name, tool_input)
+
+    def extract_message_via_model(self, history):
+        """Extraction-only model pass for the end-of-call sweep.
+
+        Used ONLY when sweep.py's deterministic scan found message
+        intent in the transcript but could not isolate the message
+        itself. This never speaks to the caller and never decides
+        whether to save — it only reads the transcript and returns
+        {"caller_name", "message", "callback_number"} or None. The
+        save itself is phonemsg.save_message, called by the sweep.
+        """
+        if not (self.api_key and self.is_anthropic):
+            return None
+        transcript = "\n".join(
+            f"{'CALLER' if t.get('role') == 'user' else 'JESSIE'}: {t.get('content', '')}"
+            for t in history
+        )
+        if not transcript.strip():
+            return None
+        body = json.dumps(
+            {
+                "model": self.model,
+                "max_tokens": 500,
+                "system": (
+                    "You extract a phone message left for Steve Jepperson "
+                    "from a call transcript. If the caller left a message "
+                    "for Steve (asked Jessie to tell/pass something to "
+                    "Steve, or dictated a message and confirmed it), reply "
+                    'with ONLY a JSON object: {"caller_name": "<name as '
+                    'stated, or empty string>", "message": "<the message '
+                    "in the caller's own words, as closely as possible>\", "
+                    '"callback_number": "<number only if the caller '
+                    'offered one, else empty string>"}. If the caller '
+                    "left no message for Steve, reply with ONLY: null"
+                ),
+                "messages": [{"role": "user", "content": transcript}],
+            }
+        ).encode()
+        req = urllib.request.Request(
+            self.base_url + "/messages",
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "x-api-key": self.api_key,
+                "anthropic-version": ANTHROPIC_VERSION,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode())
+        except Exception:  # noqa: BLE001 - extraction failure must not break the sweep
+            return None
+        text = "".join(
+            block.get("text", "")
+            for block in data.get("content", [])
+            if block.get("type") == "text"
+        ).strip()
+        if not text or text.lower() == "null":
+            return None
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(parsed, dict) or not str(parsed.get("message", "")).strip():
+            return None
+        return {
+            "caller_name": str(parsed.get("caller_name", "")).strip(),
+            "message": str(parsed.get("message", "")).strip(),
+            "callback_number": str(parsed.get("callback_number", "")).strip(),
+        }
 
     def _call_anthropic(self, messages):
         body = json.dumps(

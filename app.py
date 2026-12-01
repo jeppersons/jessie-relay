@@ -24,6 +24,7 @@ Service -> Twilio:
   {"type": "end", "handoffData": {...}}   (optional)
 """
 
+import asyncio
 import json
 import os
 
@@ -33,6 +34,7 @@ from fastapi.responses import JSONResponse, Response
 from brain import JessieBrain
 import tools as google_tools
 import phonemsg
+import sweep
 
 app = FastAPI(title="jessie-relay")
 brain = JessieBrain()
@@ -134,6 +136,19 @@ async def relay(websocket: WebSocket):
                 break
     except WebSocketDisconnect:
         pass
+    finally:
+        # End-of-call message sweep (sweep.py): mechanical, runs for
+        # EVERY call. If the caller left a message the in-call tool
+        # never saved, the sweep saves it from the transcript now —
+        # saving no longer depends on the model remembering the tool.
+        try:
+            outcome = await asyncio.to_thread(sweep.sweep_session, brain, session)
+            print(
+                f"end-of-call sweep call_sid={session.call_sid} -> {outcome}",
+                flush=True,
+            )
+        except Exception as exc:  # noqa: BLE001 - sweep must never break hang-up
+            print(f"end-of-call sweep failed: {exc}", flush=True)
 
 
 @app.get("/")

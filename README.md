@@ -69,7 +69,22 @@ call). Now the mailbox is real:
    (mounted at `/data` in `fly.toml`), with: Denver + UTC timestamps,
    the caller's number from the setup frame, call SID, stated name,
    callback number if offered, and the message as spoken.
-3. Optional forward: if `MESSAGE_SINK_URL` / `MESSAGE_SINK_TOKEN` Fly
+3. **End-of-call sweep (`sweep.py`, added Dec 1, 2026):** the tool
+   path alone proved unreliable — on a real call the twin "took"
+   Steve's message conversationally and hung up without ever calling
+   the tool. So saving is now mechanical: when a call's WebSocket
+   closes, `app.py` runs a deterministic transcript scan; if the
+   caller left a confirmed message that was not already saved
+   in-call, the sweep saves it (`source: "end-of-call-sweep"` on the
+   record; in-call saves carry `source: "in-call-tool"`). Dedupe is
+   via `session.saved_messages`, which `brain._execute_tool` fills
+   on every successful tool save. Only when message intent exists
+   but the deterministic scan cannot isolate the message does the
+   sweep ask the brain for an extraction-only model pass
+   (`brain.extract_message_via_model`) — the save itself is always
+   the sweep's, never the conversational model's discretion.
+   Tests: `test_sweep.py`.
+4. Optional forward: if `MESSAGE_SINK_URL` / `MESSAGE_SINK_TOKEN` Fly
    secrets are set, each message is also POSTed there (Bearer header).
    The intended target is `pythonanywhere/jessie_phone_msg.py` on
    Steve's PythonAnywhere — **not yet installed** (a Steve-side step;
