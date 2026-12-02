@@ -5,19 +5,18 @@ primary_region = "dfw"
 
 [env]
   PUBLIC_HOST = "jessie-relay.fly.dev"
-  # Spoken voice: Amazon Polly "Danielle" (neural, en-US, female) —
-  # Steve's established TTS voice, restored Dec 1, 2026 after the
-  # ElevenLabs switch broke inbound calls (picks up, then hangs up):
-  # the ElevenLabs voice XnHmz6eOCiUa75F6ptsE is a custom voice from
-  # Steve's own ElevenLabs account; Twilio's ConversationRelay cannot
-  # speak it (not in Twilio's ElevenLabs inventory, and Steve's
-  # ElevenLabs key is not registered on the Twilio side), so TTS failed
-  # on the welcome greeting and Twilio dropped the call.
-  # To retry ElevenLabs later: register Steve's ElevenLabs API key with
-  # Twilio first, then set TTS_PROVIDER = "ElevenLabs",
-  # TTS_VOICE = "XnHmz6eOCiUa75F6ptsE-v4".
-  TTS_PROVIDER = "Amazon"
-  TTS_VOICE = "Danielle-Neural"
+  # Spoken voice is NOT pinned here. app.py reads TTS_PROVIDER /
+  # TTS_VOICE from the environment at startup and defaults to the
+  # known-good Amazon Polly "Danielle-Neural" when they are unset.
+  # Production voice overrides are Fly secrets, so switching or
+  # reverting the voice needs no code or config change:
+  #   flyctl secrets set TTS_PROVIDER=... TTS_VOICE=...
+  #   flyctl secrets unset TTS_PROVIDER TTS_VOICE   (back to Danielle)
+  # History: a Dec 1, 2026 attempt with a HeyGen voice ID in
+  # ElevenLabs form made calls answer then hang up (TTS failed on
+  # the welcome greeting and Twilio dropped the call). Retried the
+  # same day with the real ElevenLabs clone voice ID, set on the
+  # <ConversationRelay> element per Isa Bell (Twilio)'s guidance.
 
 [mounts]
   source = "phone_data"

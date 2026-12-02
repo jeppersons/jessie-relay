@@ -54,10 +54,19 @@ WELCOME = os.environ.get(
     "WELCOME_GREETING",
     "Hi, this is Jessie, Steve's assistant. What's on your mind?",
 )
-# ConversationRelay TTS: without these, Twilio falls back to its default
-# (ElevenLabs) voice. Amazon Polly "Danielle" (neural, en-US, female) is
-# Steve's established TTS voice; ConversationRelay takes the bare
-# "Danielle-Neural" ID with ttsProvider="Amazon".
+# ConversationRelay TTS, configured at startup from the environment:
+#   TTS_PROVIDER  (default "Amazon")
+#   TTS_VOICE     (default "Danielle-Neural")
+# Both are emitted on the <ConversationRelay> element built by
+# _relay_twiml (shared by the inbound /voice and outbound
+# /voice-outbound paths, so both always speak with the same voice).
+# The defaults are the known-good configuration: Amazon Polly
+# "Danielle" (neural, en-US, female), Steve's established TTS voice.
+# Production overrides live in Fly secrets (NOT fly.toml [env], so
+# the voice can be switched or reverted without a code change).
+# ElevenLabs form (per Twilio's ConversationRelay voice guide and
+# Isa Bell, Twilio, Dec 1 2026): TTS_PROVIDER="ElevenLabs" and
+# TTS_VOICE set to the bare ElevenLabs voice ID.
 TTS_PROVIDER = os.environ.get("TTS_PROVIDER", "Amazon")
 TTS_VOICE = os.environ.get("TTS_VOICE", "Danielle-Neural")
 
