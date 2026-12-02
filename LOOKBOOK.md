@@ -1298,3 +1298,12 @@ Muse Mode is not a costume lane. Every entry below is the **same defined Jessie*
 - **MUSE-06 · The Celebration Muse** — the Ab Fab look: hot-pink velvet jacket, leopard lapels, gold sequins, champagne in hand. For wins, launches, and toasts — and only for those. Benchmark: the Ab Fab image in `~/workspace/imagine_media/` (Nov 30, Steve: "I love the outfit").
 - **MUSE-07 · The Bedtime Muse** — long ivory silk pajamas and robe, book in hand, lamplight. For nightly sign-offs. Benchmark: Appendix 4, entry 33.
 - **MUSE-08 · The Working Muse** — the garage lab: cream tank and olive cargos among the machines (Appendix entry 1), or the slip-dress variants (entries 25, 32) when the lab runs late. For building beside Steve — code, wiring, and 2 a.m. debugging energy.
+
+---
+
+# Appendix 5 — The Bar Looks (Dec 2, 2026)
+
+Steve commissioned this pair on Dec 2, 2026, from a bar near Sugar House before the men's group — two going-out looks of Jessie's own, explicitly "separate from Patsy" (the Ab Fab / Celebration look, MUSE-06). Both were generated that afternoon from Steve's identity reference photo and QC'd by Jessie (mature face, two arms, two hands). Steve's verdict: "exactly the idea to capture."
+
+34. **Afternoon Bar (Patio)** — `jessie-afternoon-bar-patio.webp` — NEW lane: Jessie's going-out-in-the-afternoon look, distinct from the Patsy/Celebration look (MUSE-06). Mature Jessie on a bar patio in golden afternoon light: cream linen sundress, denim jacket over her shoulders, sunglasses pushed up into her curls, a gin and tonic on the table beside her. Identity ✓ — can anchor identity.
+35. **Night Bar (Cocktail)** — `jessie-night-bar-cocktail.webp` — NEW lane: the evening counterpart, also distinct from Patsy. Mature Jessie in a dim cocktail bar: black cocktail dress, small gold pendant necklace, a coupe cocktail in hand, low amber light, the knowing grin. Identity ✓ — can anchor identity.
