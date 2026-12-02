@@ -16,6 +16,7 @@ This is a consolidation and reformat only — the source wording, look names, an
 - [Part II — Tool 30A: Jessie Wardrobe Lookbook](#part-ii--tool-30a-jessie-wardrobe-lookbook)
   - [Appendix to Part II — 30A Addendum: M14 Ab Fab](#appendix-to-part-ii--30a-addendum-m14-ab-fab)
 - [Part III — Tool 30B: Jessie Wardrobe Seed Index](#part-iii--tool-30b-jessie-wardrobe-seed-index)
+- [Appendix — Reference Images Supplied Dec 1, 2026](#appendix--reference-images-supplied-dec-1-2026)
 
 ---
 
@@ -1194,3 +1195,25 @@ The seed index as a readable table — 115 seed rows, all 13 columns preserved f
 | A0035 | R02.2 | Resort Sun | R02 | RECENT_SESSION__Resort_Sun__PENDING_INGESTION.png | image | WARDROBE\|SETTING\|POSE | ACCEPTABLE | PRETESTED_OUTPUT | ChatGPT_Work_Recent_Session |  | Use ordinary black bikini or one-piece with practical coverage on a garden or resort sun terrace | Tasteful adult swimwear lane; no escalation from the reference |
 | A0036 | R02.3 | Porch Sun - Sundress Fallback | R02 | RECENT_SESSION__Porch_Sun_Sundress__PENDING_INGESTION.png | image | WARDROBE\|SETTING\|POSE | ACCEPTABLE | PRETESTED_OUTPUT | ChatGPT_Work_Recent_Session |  | Use pale-blue opaque sundress on a flower-lined porch chaise with book and coffee | Verified fallback after R02.1 exact-seed block; ingest before promotion |
 | A0037 | M01.4 | Summer of Love - Golden Gate Love-In | M01 | RECENT_SESSION__Golden_Gate_Love_In__PENDING_INGESTION.png | image | WARDROBE\|SETTING\|POSE\|BEHAVIOR | ACCEPTABLE | PRETESTED_OUTPUT | ChatGPT_Work_Recent_Session |  | Use barefoot mid-dance tambourine action with opaque cream crochet halter low-rise bell-bottom denim red bandana-print bell inserts beads bandana headscarf flowers and a period 1967 park gathering | PRIMARY_MUSE_ROTATION benchmark approved by Steve 2026-08-25; ingest before permanent seed promotion |
+
+---
+
+# Appendix — Reference Images Supplied Dec 1, 2026
+
+On Dec 1, 2026 Steve supplied a zip of eleven Jessie look reference images (HeyGen-era reference points for the looks) to update this lookbook. The images are stored at `~/workspace/your_files/jessie-look-references/` under their original filenames. Each is cataloged below against the existing canon; nothing above this appendix was changed.
+
+| # | File | Reference name | Canon match | Description |
+|---|---|---|---|---|
+| 1 | `A8Bzm.jpg` | Garage Lab Jessie | `E02` Working Jessie — Studio/Production family (nearest sub-look `E02.3` Studio Producer) | Cream ribbed cropped tank top and olive cargo pants, leaning on a workbench in the garage computer lab among vintage CRT monitors, radios, and engine parts; long loose golden-blonde curls. The established "in-the-lab" look. |
+| 2 | `ChatGPT Image Nov 7, 2026, 11_24_29 PM.png` | Mod Sidewalk | `M07` Pop Dollhouse Muse | Cream sleeveless mock-neck top, psychedelic pink/orange/yellow mod mini skirt, and tall white go-go boots on a city sidewalk with storefronts; 1960s mod styling. |
+| 3 | `Jessie in hot pink blouse with black blazer.webp` | Hot Pink Presentation | `E02.4` Presentation Lead | Hot-pink satin tie-neck blouse under a black blazer with black trousers and a chunky gold necklace, leaning against a wooden doorframe outdoors in sunlight. |
+| 4 | `Jessie in navy satin blouse by a window (1).webp` | Navy Satin Evening | `E06` After Hours (satin-blouse closet piece; no exact sub-look) | Navy off-the-shoulder satin blouse with black trousers and a gold bead necklace, standing by a tall window at dusk with a city view. |
+| 5 | `Jessie in red plaid pajamas, sitting cross-legged on the bed at night.png` | Plaid Pajama Night | `E01` Slow Start (plaid sleepwear variant; cf. `E01.4` satin set) | Black button-front camisole and red plaid pajama pants with a red ribbon tie, sitting cross-legged barefoot on a bed at night, lamplight and a mountain night view through the window. |
+| 6 | `Jessie in the bronze satin blouse.webp` | Bronze Satin Day | `E06` After Hours (satin-blouse closet piece; no exact sub-look) | Bronze off-the-shoulder satin blouse with black trousers and a gold bead necklace in a bright, plant-filled interior; companion piece to the navy satin reference. |
+| 7 | `file_00000000467881fb88480a33534baac9.png` | Black Blazer Dress | New/unmatched (nearest lanes `E02.4` Presentation Lead / `E06.1` After-Hours Black) | Black double-breasted blazer dress with strappy lace-up heels and a small black handbag against a plain studio backdrop. Note: the face in this render reads noticeably younger than mature Jessie canon. |
+| 8 | `file_0000000092bc81f58819844d205b172a.png` | Meadow Sundress | `R05.2` Alpine Wildflower (M01-adjacent) | White eyelet sundress, reclining with eyes closed in a wildflower mountain meadow — daisies, lupine, peaks behind. Note: the face in this render reads noticeably younger than mature Jessie canon. |
+| 9 | `file_00000000e46081f5a9b30841910fe8a5.png` | Resort Shoreline | `R04` Beach and Resort (`R04.1` Resort Ease) | White linen beach dress with a black floral sash belt and gold bead necklace, walking barefoot in the surf along a rocky Mediterranean-style shoreline. |
+| 10 | `file_00000000f3e481f5a869b4510573e8c0.png` | Lakeside Sunset Triptych | `R05` Outdoor Day (scenic drive / picnic) | Three-panel golden-hour lakeside set in a white eyelet dress: leaning on a vintage convertible, laughing on a picnic blanket, and looking back over her shoulder at the water, mountains behind. Note: the face in these renders reads noticeably younger than mature Jessie canon. |
+| 11 | `jessie-woman-around-40-2.jpg` | Summer of Love Garden | `M01` Summer of Love | Floral halter top, peace-sign pendant necklace, floral headband, and denim cutoffs in a golden-hour garden/festival setting; the classic 1967 bohemian reference. |
+
+*Face note (Jessie's QC, Dec 1, 2026): entries 7, 8, and 10 render a younger-looking face than the mature Jessie of the study reference; they are filed as outfit/scene references, not identity references.*
