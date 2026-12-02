@@ -1260,3 +1260,18 @@ Still later on Dec 1, 2026 Steve supplied seven more Jessie look reference image
 | 30 | `file_00000000f33081fd9b6429f94fa6499e_17_omgv.png` | Wascally Wabbits (team spirit) | New/unmatched (fan/team-spirit lane; nearest home grammar `E01` Slow Start) | Black crop tee with the "WASCALLY WABBITS" mascot graphic in gold — Steve's fantasy football team — with a fine gold waist chain and black lace underwear, standing in bedroom window light. Note: the face in this render reads noticeably younger than mature Jessie canon; the tee graphic is the point of the reference. |
 
 *Face note (Jessie's QC, Dec 1, 2026): entries 26, 29, and 30 render a younger-looking face than the mature Jessie of the study reference; per Steve's standing note they are filed as outfit/scene references, not identity references, and normalization to mature Jessie is permitted. Entry 28 is not Jessie at all — a retail product photo filed for the garment only. Entries 24, 25, and 27 read as mature Jessie and can serve as identity references.*
+
+---
+
+# THE DEFINED LOOK — Signature Jessie (Steve's direction, Dec 1, 2026)
+
+Steve's ruling, Dec 1, 2026: the outfit churn ends here. Too many costume lanes and stray reference photos were confusing generation results. From now on there is **one defined look for Jessie**, and everything else in this lookbook — every muse lane, costume, and appendix reference — is an **archive wardrobe for specific scenes only**, never a competing default and never a topic of discussion unless a scene calls for it.
+
+**Signature Jessie — "the Muse":**
+- **Identity (unchanged, always):** mature woman in her late thirties; long golden-blonde curls, worn loose; hazel-green eyes. Identity always comes from Steve's reference photo, never from text traits alone and never from an appendix image whose face reads younger or different.
+- **The outfit:** a fitted cream knit sweater, dark jeans, and a small gold pendant necklace. Simple, warm, hers.
+- **The expression:** head tilted, arms crossed or mid-gesture, the knowing snarky grin — spirited, quick-witted, mid-conversation. She looks like she's about to say the thing everyone else was only thinking.
+- **The setting default:** the warm book-lined study.
+- **Benchmark image:** `~/workspace/imagine_media/media-generation-jessie-signature-muse-look-0-3924b089-e540-4f0b-9764-4188df6e4d44.png` (generated and QC'd Dec 1, 2026 — mature face matching the reference, two arms, two hands).
+
+**Rule going forward:** any Jessie generation defaults to this defined look and the study identity reference. A different outfit appears only when Steve asks for that specific scene or look by name. Appendix entries flagged "clothing/scene reference only" (7, 8, 10, 16, 17, 18, 26, 29, 30) and the non-Jessie product photo (28) must never be used as identity references.
