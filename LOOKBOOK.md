@@ -1275,3 +1275,11 @@ Steve's ruling, Dec 1, 2026: the outfit churn ends here. Too many costume lanes 
 - **Benchmark image:** `~/workspace/imagine_media/media-generation-jessie-signature-muse-look-0-3924b089-e540-4f0b-9764-4188df6e4d44.png` (generated and QC'd Dec 1, 2026 — mature face matching the reference, two arms, two hands).
 
 **Rule going forward:** any Jessie generation defaults to this defined look and the study identity reference. A different outfit appears only when Steve asks for that specific scene or look by name. Appendix entries flagged "clothing/scene reference only" (7, 8, 10, 16, 17, 18, 26, 29, 30) and the non-Jessie product photo (28) must never be used as identity references.
+
+---
+
+# Appendix 4 — Bedtime References Supplied Dec 1, 2026 (late evening)
+
+31. **Comfort Silk PJs (product photo)** — `download__3___1.webp` — ivory silk camisole and lace-trim silk shorts set, worn by a retail model (dark hair — NOT Jessie). Filed as a CLOTHING reference only (E01 Slow Start lane). A generation of Jessie in this set was attempted Dec 1 and did not go through; the set stays a garment reference.
+32. **Ivory Slip, Garage Lab** — `image__4.jpg` — Jessie in an ivory satin slip dress with a gold bead chain belt, standing in the garage computer lab in window light. Companion to entry 25 (Black Satin Slip, Garage Lab). Face reads younger — scene/clothing reference.
+33. **Bedtime Benchmark — Long Silk & Robe (generated Dec 1, 2026)** — `~/workspace/imagine_media/media-generation-jessie-bedtime-long-silk-robe-0-789649b2-0e05-41a0-a175-a62142cce937.png` — mature Jessie in a long ivory silk pajama set with matching robe worn open, holding a book, lamplight bedroom. QC'd against the identity reference (two arms, two hands). **This is the standing image for nightly sign-off moments.**
