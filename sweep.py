@@ -53,6 +53,7 @@ USER_TRIGGERS = [
     r"message for steve",
     r"tell steve\b",
     r"let steve know",
+    r"let (him|her) know",
     r"pass (this|it|that|along)",
     r"ask steve to\b",
     r"remind steve\b",
@@ -95,10 +96,10 @@ REQUEST_PATTERNS = [
 ]
 
 NAME_PATTERNS = [
-    r"my name is ([A-Za-z][A-Za-z'\-]*(?: [A-Za-z][A-Za-z'\-]*){0,2})",
-    r"this is ([A-Za-z][A-Za-z'\-]*(?: [A-Za-z][A-Za-z'\-]*){0,2})",
-    r"it'?s ([A-Za-z][A-Za-z'\-]*(?: [A-Za-z][A-Za-z'\-]*){0,2}) (calling|here)",
-    r"i'?m ([A-Za-z][A-Za-z'\-]*(?: [A-Za-z][A-Za-z'\-]*){0,2})",
+    r"\bmy name is ([A-Za-z][A-Za-z'\-]*(?: [A-Za-z][A-Za-z'\-]*){0,2})",
+    r"\bthis is ([A-Za-z][A-Za-z'\-]*(?: [A-Za-z][A-Za-z'\-]*){0,2})",
+    r"\bit'?s ([A-Za-z][A-Za-z'\-]*(?: [A-Za-z][A-Za-z'\-]*){0,2}) (calling|here)",
+    r"\bi'?m ([A-Za-z][A-Za-z'\-]*(?: [A-Za-z][A-Za-z'\-]*){0,2})",
 ]
 
 # Captured "names" that are really verbs/fillers, not names.

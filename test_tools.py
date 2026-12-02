@@ -58,7 +58,7 @@ jb.model = "claude-haiku-4-5"
 calls = {"n": 0}
 
 
-def fake_call(messages):
+def fake_call(messages, session=None):
     calls["n"] += 1
     if calls["n"] == 1:
         return {

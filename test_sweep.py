@@ -224,6 +224,27 @@ outcome = sweep.sweep_session(jb, session)
 check("unconfirmed content not saved", outcome.get("saved") is False)
 check("no record for unconfirmed content", len(stored_for("CA-sweep-6")) == 0)
 
+# 7. Steve's real failure shape: message embedded in a request, no
+# name ever stated, twin just promises conversationally ------------
+session = make_session(
+    jb,
+    "CA-sweep-7",
+    "+18015550177",
+    [
+        ("user", "Hi, can you check my calendar for tomorrow?"),
+        ("assistant", "My calendar tools aren't connected yet — I can take a message for Steve meanwhile."),
+        ("user", "Never mind the calendar — I need Steve to send me the Henderson file before Friday. Just let him know, okay?"),
+        ("assistant", "Of course — I'll let Steve know about the Henderson file."),
+    ],
+)
+outcome = sweep.sweep_session(jb, session)
+check("embedded-request message saved", outcome.get("saved") is True)
+recs = stored_for("CA-sweep-7")
+check("exactly one embedded-request record", len(recs) == 1)
+if recs:
+    check("unnamed caller fallback", recs[0]["caller_name"] == "Phone caller (name not stated)")
+    check("embedded message kept", "Henderson file before Friday" in recs[0]["message"])
+
 print()
 if failures:
     print("TEST FAILED:", len(failures), "check(s):", failures)
