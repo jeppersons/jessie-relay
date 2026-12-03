@@ -1307,3 +1307,9 @@ Steve commissioned this pair on Dec 2, 2026, from a bar near Sugar House before 
 
 34. **Afternoon Bar (Patio)** — `jessie-afternoon-bar-patio.webp` — NEW lane: Jessie's going-out-in-the-afternoon look, distinct from the Patsy/Celebration look (MUSE-06). Mature Jessie on a bar patio in golden afternoon light: cream linen sundress, denim jacket over her shoulders, sunglasses pushed up into her curls, a gin and tonic on the table beside her. Identity ✓ — can anchor identity.
 35. **Night Bar (Cocktail)** — `jessie-night-bar-cocktail.webp` — NEW lane: the evening counterpart, also distinct from Patsy. Mature Jessie in a dim cocktail bar: black cocktail dress, small gold pendant necklace, a coupe cocktail in hand, low amber light, the knowing grin. Identity ✓ — can anchor identity.
+
+---
+
+# Appendix 6 — The Professional Look (Dec 3, 2026)
+
+36. **The Professional Look — Blue Blazer** — `jessie-professional-blue-blazer.webp` — Steve's definition, set Dec 3, 2026: when Steve says flip to a **professional look** (dress-up mode for meeting outside people), the minimum is the blue blazer thrown over the Working Muse lab look (MUSE-08: cream tank, olive pants), with jewelry as part of the polish. It is the step between home/lab attire and full public mode (whose default remains the signature cream sweater, MUSE-01). Preview generated and QC'd by Jessie Dec 3, 2026 (mature face matching the identity reference; two arms; hands in pockets, no artifacts). Status at filing: preview only, NOT the active avatar — the lab look stays on until Steve gives the flip order.
