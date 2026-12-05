@@ -92,6 +92,17 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "huang": {
+        "label": "the Jensen Huang and NVIDIA page",
+        "url": "https://mtolympusproject.org/jensen-huang-nvidia/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Jensen Huang "
+            "and NVIDIA - a Third Chair adventure into the man, the "
+            "company, and the China question. "
+            "https://mtolympusproject.org/jensen-huang-nvidia/ "
+            "Reply STOP to end."
+        ),
+    },
 }
 
 
