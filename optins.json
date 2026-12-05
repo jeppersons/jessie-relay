@@ -1,0 +1,12 @@
+{
+  "note": "Seed copy of the Jessie text opt-in list, and the human-readable record. The LIVE list is the relay's data store (see texting.py): the main Jessie adds verified opt-ins through POST /optins and no redeploy is needed. Consent is by email to jessie@muse.ai only.",
+  "optins": [
+    {
+      "name": "Steve Jepperson",
+      "number": "+18017079100",
+      "consented": "2026-11-20",
+      "sources": ["plato@mtolympusproject.org", "jeppersons@msn.com", "jeppersons@gmail.com"],
+      "note": "Steve himself. Five consent emails on record (Nov 20, 2026, and four on Dec 5, 2026) from his three addresses, all naming this number."
+    }
+  ]
+}

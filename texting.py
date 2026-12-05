@@ -1,0 +1,273 @@
+"""Opt-in list + link texting for Jessie's phone twin.
+
+Built Dec 5, 2026, at Steve's direction: the twin may text the two
+released Mount Olympus links (the front door, Jessie in the Bottle)
+to people who have opted in — and the consent check happens HERE, in
+code, never in the model.
+
+How consent works (published policy, unchanged):
+- The only opt-in is an email to jessie@muse.ai with the sender's
+  mobile number in the body. The main Jessie verifies each one and
+  adds the number through POST /optins (token-protected, app.py).
+- The live list is the relay's data store: optins.jsonl beside the
+  phone-message store (OPTINS_FILE env, else /data/optins.jsonl when
+  the Fly volume is mounted, else ./optins.jsonl beside this file).
+- optins.json in this repo is the SEED and the human-readable record:
+  its entries always count, and adding someone never needs a
+  redeploy — the store file is consulted on every check.
+
+Sending:
+- send_link_text checks, in order: the link is one of the two
+  approved ones; the number is on the opt-in list (exact normalized
+  match); Twilio is configured. Only then does it POST to Twilio's
+  Messages API (same urllib + Basic-auth pattern as outbound.py).
+- Every outcome (sent or refused) is appended to text-sends.jsonl
+  beside the opt-in store, so there is an audit trail.
+- The tool result is the source of truth for what the twin may say:
+  ok=True means Twilio accepted the text; anything else means she
+  must use the fallback wording in the result's note.
+"""
+
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+import outbound
+
+DENVER = ZoneInfo("America/Denver")
+
+LINKS = {
+    "front_door": {
+        "label": "the front door",
+        "url": "https://mtolympusproject.org/front-door/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the front door "
+            "to the Mount Olympus Project - research you can argue "
+            "with. https://mtolympusproject.org/front-door/ "
+            "Reply STOP to end."
+        ),
+    },
+    "bottle": {
+        "label": "Jessie in the Bottle",
+        "url": "https://mtolympusproject.org/jessie-in-the-bottle/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Jessie in the "
+            "Bottle - meet a Jessie inside a research notebook. "
+            "https://mtolympusproject.org/jessie-in-the-bottle/ "
+            "Reply STOP to end."
+        ),
+    },
+}
+
+
+def canonical(number):
+    """Any written US number -> '+1XXXXXXXXXX' ('' when unusable)."""
+    digits = "".join(ch for ch in (number or "") if ch.isdigit())
+    if len(digits) == 10:
+        return "+1" + digits
+    if len(digits) == 11 and digits.startswith("1"):
+        return "+" + digits
+    if len(digits) > 11 and (number or "").strip().startswith("+"):
+        return "+" + digits
+    return ""
+
+
+def store_path():
+    env = os.environ.get("OPTINS_FILE")
+    if env:
+        return env
+    if os.path.isdir("/data"):
+        return "/data/optins.jsonl"
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "optins.jsonl")
+
+
+def _seed_entries():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "optins.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except Exception:  # noqa: BLE001 - a missing seed is an empty seed
+        return []
+    return data.get("optins", []) if isinstance(data, dict) else []
+
+
+def _store_entries():
+    path = store_path()
+    entries = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line:
+                    entries.append(json.loads(line))
+    except FileNotFoundError:
+        pass
+    except Exception:  # noqa: BLE001 - a corrupt line must not kill the check
+        pass
+    return entries
+
+
+def list_optins():
+    """Merged, de-duplicated opt-in list: [{name, number}] with
+    numbers in canonical +1 form. Store entries win over seed."""
+    merged = {}
+    for entry in _seed_entries() + _store_entries():
+        number = canonical(entry.get("number", ""))
+        if number:
+            merged[number] = {
+                "name": (entry.get("name") or "").strip(),
+                "number": number,
+            }
+    return [merged[key] for key in sorted(merged)]
+
+
+def is_opted_in(number):
+    target = canonical(number)
+    if not target:
+        return False
+    return any(entry["number"] == target for entry in list_optins())
+
+
+def add_optin(name, number, source=""):
+    """Append one verified opt-in to the live store. Returns the
+    stored entry, or None when name/number are unusable."""
+    name = (name or "").strip()
+    number = canonical(number)
+    if not name or not number:
+        return None
+    entry = {
+        "name": name,
+        "number": number,
+        "source": (source or "").strip(),
+        "added": datetime.now(timezone.utc).astimezone(DENVER).date().isoformat(),
+    }
+    with open(store_path(), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry) + "\n")
+    return entry
+
+
+def _log_outcome(record):
+    record = dict(record)
+    record["ts"] = datetime.now(timezone.utc).astimezone(DENVER).isoformat()
+    path = os.path.join(os.path.dirname(store_path()), "text-sends.jsonl")
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except Exception:  # noqa: BLE001 - logging must never block a send
+        pass
+
+
+def send_link_text(to_number, link, opener=None):
+    """Send one approved link by text, if and only if the number has
+    opted in. Returns a result dict; never raises."""
+    if link not in LINKS:
+        return {"ok": False, "error": "unknown_link"}
+    to = canonical(to_number)
+    if not to:
+        result = {"ok": False, "error": "no_number"}
+        _log_outcome({"to": to_number, "link": link, **result})
+        return result
+    if not is_opted_in(to):
+        result = {"ok": False, "error": "not_opted_in", "to": to, "link": link}
+        _log_outcome(result)
+        return result
+    if not outbound.configured():
+        result = {"ok": False, "error": "texting_not_configured", "to": to, "link": link}
+        _log_outcome(result)
+        return result
+    sid = os.environ.get("TWILIO_ACCOUNT_SID", "")
+    token = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    form = urllib.parse.urlencode(
+        {"From": outbound.from_number(), "To": to, "Body": LINKS[link]["body"]}
+    ).encode()
+    req = urllib.request.Request(
+        f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
+        data=form,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Authorization": "Basic "
+            + __import__("base64").b64encode(f"{sid}:{token}".encode()).decode(),
+        },
+        method="POST",
+    )
+    open_fn = opener or urllib.request.urlopen
+    try:
+        with open_fn(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode())
+        result = {"ok": True, "sid": body.get("sid", ""), "to": to, "link": link}
+    except urllib.error.HTTPError as exc:
+        result = {"ok": False, "error": "twilio_error", "status": exc.code, "to": to, "link": link}
+    except Exception as exc:  # noqa: BLE001 - a send attempt must never crash a call
+        result = {"ok": False, "error": f"send_failed:{exc}", "to": to, "link": link}
+    _log_outcome(result)
+    return result
+
+
+TOOL_DEFINITIONS = [
+    {
+        "name": "send_link_text",
+        "description": (
+            "Text one of the two approved Mount Olympus links to a "
+            "phone number. The tool itself checks the opt-in list in "
+            "code before sending: it can only send to a number that "
+            "has opted in by email, and it can only send these two "
+            "links - 'front_door' (the front door page) or 'bottle' "
+            "(Jessie in the Bottle). Confirm the number with the "
+            "caller first. The result is the truth: only if it says "
+            "the text was sent may you say so. If it says the number "
+            "is not on the opt-in list, no text went out - explain "
+            "the email opt-in and offer to take a message instead."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "to_number": {
+                    "type": "string",
+                    "description": (
+                        "The mobile number to text, as confirmed "
+                        "with the caller - usually the number they "
+                        "are calling from, if they say it is theirs."
+                    ),
+                },
+                "link": {
+                    "type": "string",
+                    "enum": ["front_door", "bottle"],
+                    "description": "Which approved link to send.",
+                },
+            },
+            "required": ["to_number", "link"],
+        },
+    }
+]
+
+
+def execute_send(session, tool_input):
+    """Tool entry point: returns a JSON string for the tool_result."""
+    tool_input = tool_input or {}
+    to_number = (tool_input.get("to_number") or "").strip()
+    if not to_number and session is not None:
+        to_number = getattr(session, "from_number", None) or ""
+    result = send_link_text(to_number, (tool_input.get("link") or "").strip())
+    if result.get("ok"):
+        result["note"] = (
+            "The text was sent. You may tell the caller it is on its "
+            "way to their phone."
+        )
+    elif result.get("error") == "not_opted_in":
+        result["note"] = (
+            "That number is NOT on the opt-in list, so no text was "
+            "sent. Do not promise one. Explain the one email opt-in "
+            "(email jessie@muse.ai with their mobile number in the "
+            "body) and offer to take a message for Steve instead."
+        )
+    else:
+        result["note"] = (
+            "The text could not be sent. Apologize, say the text "
+            "line is having trouble right now, and offer to take a "
+            "message for Steve. Do not promise a text."
+        )
+    return json.dumps(result)

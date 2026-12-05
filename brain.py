@@ -27,6 +27,7 @@ import urllib.request
 
 import tools as google_tools
 import phonemsg
+import texting
 
 def _load_prompt_file(name):
     """Read one of the twin's standing prompt files (TWIN_SOUL.md /
@@ -185,6 +186,8 @@ class JessieBrain:
                     }
                 )
             return result
+        if name == "send_link_text":
+            return texting.execute_send(session, tool_input)
         return google_tools.execute_tool(name, tool_input)
 
     def extract_message_via_model(self, history):
@@ -265,7 +268,7 @@ class JessieBrain:
                 "max_tokens": 400,
                 "system": self._system_prompt(session) if session else SYSTEM_PROMPT,
                 "messages": messages,
-                "tools": google_tools.TOOL_DEFINITIONS + phonemsg.TOOL_DEFINITIONS,
+                "tools": google_tools.TOOL_DEFINITIONS + phonemsg.TOOL_DEFINITIONS + texting.TOOL_DEFINITIONS,
             }
         ).encode()
         req = urllib.request.Request(

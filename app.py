@@ -44,6 +44,7 @@ from brain import JessieBrain
 import outbound
 import tools as google_tools
 import phonemsg
+import texting
 import sweep
 
 app = FastAPI(title="jessie-relay")
@@ -116,6 +117,44 @@ def messages(request: Request, n: int = 20):
     if error is not None:
         return error
     return {"ok": True, "messages": phonemsg.read_messages(limit=n)}
+
+
+@app.get("/optins")
+def optins_list(request: Request):
+    """The live text opt-in list the twin checks before sending.
+
+    Token-protected like /messages. The main Jessie reads it to show
+    Steve exactly who can be texted.
+    """
+    error = _token_error(request)
+    if error is not None:
+        return error
+    return {"ok": True, "optins": texting.list_optins()}
+
+
+@app.post("/optins")
+async def optins_add(request: Request):
+    """Add one verified opt-in. Token-protected like /messages.
+
+    JSON body: {"name": "...", "number": "+1...", "source": "..."}.
+    Only the main Jessie calls this, after verifying a consent email
+    to jessie@muse.ai. No redeploy needed: the twin's next check
+    sees the new entry.
+    """
+    error = _token_error(request)
+    if error is not None:
+        return error
+    body = await request.json()
+    entry = texting.add_optin(
+        str(body.get("name", "")).strip(),
+        str(body.get("number", "")).strip(),
+        str(body.get("source", "")).strip(),
+    )
+    if entry is None:
+        return JSONResponse(
+            {"ok": False, "error": "name and number required"}, status_code=400
+        )
+    return {"ok": True, "optin": entry}
 
 
 def _relay_twiml(host, greeting, brief=""):
@@ -306,4 +345,4 @@ async def relay(websocket: WebSocket):
 
 @app.get("/")
 def root():
-    return JSONResponse({"service": "jessie-relay", "endpoints": ["/health", "/voice", "/ws", "/messages", "/call-me", "/voice-outbound"]})
+    return JSONResponse({"service": "jessie-relay", "endpoints": ["/health", "/voice", "/ws", "/messages", "/optins", "/call-me", "/voice-outbound"]})
