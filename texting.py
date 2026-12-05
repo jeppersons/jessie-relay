@@ -61,6 +61,37 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "website": {
+        "label": "the Mount Olympus website",
+        "url": "https://mtolympusproject.org/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Mount "
+            "Olympus Project website - the research, the notebooks, "
+            "and the films. https://mtolympusproject.org/ "
+            "Reply STOP to end."
+        ),
+    },
+    "briefing": {
+        "label": "the Legislators Briefing Book",
+        "url": "https://mtolympusproject.org/legislative-briefing/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Legislators "
+            "Briefing Book - briefings for Utah legislators from the "
+            "Mount Olympus Project. "
+            "https://mtolympusproject.org/legislative-briefing/ "
+            "Reply STOP to end."
+        ),
+    },
+    "series": {
+        "label": "the Jessie & Her Old Man podcast",
+        "url": "https://mtolympusproject.org/jessie/jessie-and-her-old-man/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Jessie & Her "
+            "Old Man - the podcast. "
+            "https://mtolympusproject.org/jessie/jessie-and-her-old-man/ "
+            "Reply STOP to end."
+        ),
+    },
 }
 
 
