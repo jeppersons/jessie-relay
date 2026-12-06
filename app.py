@@ -325,6 +325,17 @@ async def relay(websocket: WebSocket):
                     json.dumps({"type": "text", "token": reply, "last": True})
                 )
             elif kind == "error":
+                # Log Twilio's error description BEFORE dropping the
+                # session: until Dec 5, 2026 this frame was swallowed
+                # silently, so TTS failures (e.g. error 64112) never
+                # reached the Fly logs and had to be dug out of the
+                # Twilio console by hand.
+                print(
+                    "relay error frame "
+                    f"call_sid={session.call_sid}: "
+                    f"{msg.get('description', '(no description)')}",
+                    flush=True,
+                )
                 break
     except WebSocketDisconnect:
         pass

@@ -30,6 +30,9 @@ import os
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+DENVER = ZoneInfo("America/Denver")
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 CALENDAR_API = "https://www.googleapis.com/calendar/v3"
@@ -168,7 +171,17 @@ def _get_json(url, token):
 
 
 def list_upcoming_events(days=7):
-    """Upcoming events on the primary calendar, soonest first."""
+    """Upcoming events on the primary calendar, soonest first.
+
+    Each event is converted HERE, in code, into one plain-English
+    sentence in Denver time — "Monday, December 7, 2026 at 1:45 PM
+    to 3:15 PM — Movie Club (Broadway Centre Cinemas)". The brain
+    reads these finished sentences; it never sees a raw timestamp,
+    so it never has to work out a weekday or a date itself. (The
+    Dec 5, 2026 failure this fixes: the tool returned the right
+    events, but as raw ISO strings, and the model did the date
+    math in its head and paired real events with wrong days.)
+    """
     token = _access_token()
     now = datetime.now(timezone.utc)
     params = urllib.parse.urlencode(
@@ -177,21 +190,45 @@ def list_upcoming_events(days=7):
             "timeMax": (now + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "singleEvents": "true",
             "orderBy": "startTime",
-            "maxResults": "10",
+            "maxResults": "25",
         }
     )
     data = _get_json(f"{CALENDAR_API}/calendars/primary/events?{params}", token)
-    events = []
-    for item in data.get("items", []):
-        start = item.get("start", {})
-        events.append(
-            {
-                "title": item.get("summary", "(no title)"),
-                "start": start.get("dateTime") or start.get("date") or "",
-                "location": item.get("location", ""),
-            }
-        )
-    return events
+    return [_format_event(item) for item in data.get("items", [])]
+
+
+def _format_day(dt):
+    """'Monday, December 7, 2026' — weekday computed by code."""
+    return f"{dt:%A, %B} {dt.day}, {dt.year}"
+
+
+def _format_time(dt):
+    """'1:45 PM' (no leading zero on the hour)."""
+    return dt.strftime("%I:%M %p").lstrip("0")
+
+
+def _format_event(item):
+    """One Google Calendar item -> one plain-English Denver-time
+    sentence the brain can read verbatim."""
+    title = item.get("summary", "(no title)")
+    location = (item.get("location") or "").strip()
+    suffix = f" — {title}" + (f" ({location})" if location else "")
+    start = item.get("start", {}) or {}
+    if start.get("dateTime"):
+        begin = datetime.fromisoformat(start["dateTime"]).astimezone(DENVER)
+        sentence = f"{_format_day(begin)} at {_format_time(begin)}"
+        end_raw = (item.get("end") or {}).get("dateTime")
+        if end_raw:
+            end = datetime.fromisoformat(end_raw).astimezone(DENVER)
+            if end.date() == begin.date():
+                sentence += f" to {_format_time(end)}"
+            else:
+                sentence += f" to {_format_day(end)} at {_format_time(end)}"
+        return sentence + suffix
+    if start.get("date"):
+        day = datetime.strptime(start["date"], "%Y-%m-%d")
+        return f"{_format_day(day)} (all day)" + suffix
+    return suffix.lstrip(" —")
 
 
 def search_gmail(query, max_results=5):

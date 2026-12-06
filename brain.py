@@ -24,6 +24,8 @@ Interface: new_session() -> Session, reply(session, caller_text) -> str
 import json
 import os
 import urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import tools as google_tools
 import phonemsg
@@ -57,6 +59,25 @@ SYSTEM_PROMPT = (
 
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_TOOL_ROUNDS = 3
+
+DENVER = ZoneInfo("America/Denver")
+
+
+def _format_time(dt):
+    """'3:05 PM' (no leading zero on the hour)."""
+    return dt.strftime("%I:%M %p").lstrip("0")
+
+
+def _today_line():
+    """The date anchor the twin was missing (Dec 5, 2026 failure):
+    her prompt never said what today is, so a caller's 'this
+    Tuesday' resolved against a guess. Computed fresh for every
+    session, in Denver time."""
+    now = datetime.now(DENVER)
+    return (
+        f"Today is {now:%A, %B} {now.day}, {now.year}. "
+        f"It is about {_format_time(now)} in Sandy, Utah (America/Denver)."
+    )
 
 
 class Session:
@@ -112,14 +133,17 @@ class JessieBrain:
         return text
 
     def _system_prompt(self, session):
-        """SYSTEM_PROMPT, plus — on an outbound call — the brief she
-        was given when the call was placed, so her first real reply
-        opens with the purpose instead of a generic hello."""
+        """SYSTEM_PROMPT, plus today's date (computed fresh per
+        session, Denver time — see _today_line) and — on an outbound
+        call — the brief she was given when the call was placed, so
+        her first real reply opens with the purpose instead of a
+        generic hello."""
+        prompt = SYSTEM_PROMPT + "\n\n" + _today_line()
         brief = (getattr(session, "brief", "") or "").strip()
         if not brief:
-            return SYSTEM_PROMPT
+            return prompt
         return (
-            SYSTEM_PROMPT
+            prompt
             + "\n\nTHIS CALL: You placed this call yourself — the person "
             "did not call you. Purpose of the call: "
             + brief
@@ -165,6 +189,28 @@ class JessieBrain:
         )
 
     def _execute_tool(self, session, name, tool_input):
+        """Run one tool call and log it — one flushed line per call
+        (tool name, ok/error, and for calendar calls the number of
+        events returned). Until Dec 5, 2026 nothing logged tool
+        calls at all, so a calendar failure on a live call was
+        undiagnosable from the Fly logs; this line is the fix."""
+        result = self._run_tool(session, name, tool_input)
+        try:
+            parsed = json.loads(result)
+        except (TypeError, json.JSONDecodeError):
+            parsed = {}
+        status = "ok" if parsed.get("ok") else "error"
+        detail = ""
+        if name == "list_upcoming_events" and isinstance(
+            parsed.get("events"), list
+        ):
+            detail = f" events={len(parsed['events'])}"
+        elif parsed.get("error"):
+            detail = f" error={parsed['error']}"
+        print(f"tool call: {name} -> {status}{detail}", flush=True)
+        return result
+
+    def _run_tool(self, session, name, tool_input):
         """Dispatch one tool call. save_phone_message is handled by the
         mailbox module (it needs the session for the caller's number
         and works even while the Google tools are dark); everything

@@ -103,6 +103,17 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "debates": {
+        "label": "The Debates page",
+        "url": "https://mtolympusproject.org/the-debates/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: The Debates "
+            "- six short audio debates from the Mount Olympus "
+            "legislative notebooks, each arguing both sides from "
+            "the record. https://mtolympusproject.org/the-debates/ "
+            "Reply STOP to end."
+        ),
+    },
 }
 
 
@@ -253,16 +264,19 @@ TOOL_DEFINITIONS = [
     {
         "name": "send_link_text",
         "description": (
-            "Text one of the two approved Mount Olympus links to a "
+            "Text one of the approved Mount Olympus links to a "
             "phone number. The tool itself checks the opt-in list in "
             "code before sending: it can only send to a number that "
-            "has opted in by email, and it can only send these two "
-            "links - 'front_door' (the front door page) or 'bottle' "
-            "(Jessie in the Bottle). Confirm the number with the "
-            "caller first. The result is the truth: only if it says "
-            "the text was sent may you say so. If it says the number "
-            "is not on the opt-in list, no text went out - explain "
-            "the email opt-in and offer to take a message instead."
+            "has opted in by email, and it can only send the links "
+            "in the 'link' list - the front door, Jessie in the "
+            "Bottle, the website, the Legislators Briefing Book, "
+            "the Jessie & Her Old Man podcast, the Jensen Huang "
+            "page, and The Debates page. Confirm the number with "
+            "the caller first. The result is the truth: only if it "
+            "says the text was sent may you say so. If it says the "
+            "number is not on the opt-in list, no text went out - "
+            "explain the email opt-in and offer to take a message "
+            "instead."
         ),
         "input_schema": {
             "type": "object",
@@ -277,7 +291,15 @@ TOOL_DEFINITIONS = [
                 },
                 "link": {
                     "type": "string",
-                    "enum": ["front_door", "bottle"],
+                    "enum": [
+                        "front_door",
+                        "bottle",
+                        "website",
+                        "briefing",
+                        "series",
+                        "huang",
+                        "debates",
+                    ],
                     "description": "Which approved link to send.",
                 },
             },
