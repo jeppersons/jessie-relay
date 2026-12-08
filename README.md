@@ -1,8 +1,10 @@
 # jessie-relay — ConversationRelay service for Jessie's Twilio line
 
-Live two-way voice for +1 (385) 381-6262, built Nov 30, 2026 after Twilio's
-Isa Bell confirmed ConversationRelay is the right path and PythonAnywhere
-(WSGI-only, no WebSocket servers) cannot host the relay endpoint.
+Live two-way voice for +1 (385) 381-6262: Twilio ConversationRelay
+fronts a Claude-powered assistant ("the twin") who answers calls,
+reads Steve's calendar and mail through read-only tools, takes
+durable phone messages, places allowlisted outbound calls, and
+texts approved project links to an opt-in list. Runs on Fly.io.
 
 ## What it does
 
@@ -27,12 +29,122 @@ Isa Bell confirmed ConversationRelay is the right path and PythonAnywhere
   a key it runs a demo brain so the pipe can be tested end to end. The
   demo brain is a stand-in, not the real Jessie.
 
+## Architecture
+
+How a call moves through the service, and which file owns each
+step:
+
+```
+Caller ⇄ Twilio number +1 (385) 381-6262
+            │  voice webhook
+            ▼
+   app.py  POST /voice ──► TwiML <Connect><ConversationRelay url="wss://<host>/ws">
+            │  Twilio opens the WebSocket
+            ▼
+   app.py  WS /ws ── setup frame ──► brain.Session.setup
+            │                         (call SID, numbers, outbound brief,
+            │                          + the opt-in gate: texting.check_optin
+            │                          runs HERE, in code, on every call)
+            │  prompt frames (answered only when last=true)
+            ▼
+   brain.py  JessieBrain.reply ──► Claude (Anthropic native Messages API)
+            │                         with tools offered on every turn:
+            │                           tools.py    read-only Google lookups
+            │                           phonemsg.py save_phone_message
+            │                           texting.py  send_link_text (opt-in gated)
+            │  {"type": "text", "token": ..., "last": true}
+            ▼
+   Twilio speaks the reply (TTS provider/voice from env)
+            │  hang-up / socket close
+            ▼
+   sweep.py  end-of-call sweep: deterministic transcript scan saves
+             any confirmed message the in-call tool missed
+             (phonemsg store on the /data Fly volume)
+```
+
+| File | Job |
+|---|---|
+| `app.py` | The FastAPI service: every HTTP/WS endpoint, the ConversationRelay TwiML, the token check shared by the protected endpoints, and the WebSocket loop (setup / prompt / interrupt / dtmf / error frames; error frames are logged, never swallowed). Runs the end-of-call sweep when a socket closes. |
+| `brain.py` | The reply engine. Composes the system prompt from `TWIN_SOUL.md` + `TWIN_BRAIN.md`, plus code-computed fact lines (today's date; the opt-in verdict from setup). Runs the Anthropic tool-use loop and dispatches each tool; falls back to an OpenAI-compatible endpoint, or to a built-in demo brain when no key is set. Also does the extraction-only model pass the sweep can request. |
+| `tools.py` | The read-only tools: the Google lookups (`list_upcoming_events`, `search_gmail`) over the relay's own OAuth credentials — deliberately no send/create/delete tool exists, and they stay dark (graceful "not connected yet") until the `GOOGLE_*` secrets land — plus `search_project_site`, the site-knowledge tool that answers project and docket questions from the project's own public pages and the Legislative Briefing Dashboard; it needs no credentials, so it works even while the Google tools are dark. |
+| `texting.py` | The opt-in list and link texting. Owns the list (repo seed + live store), the deterministic `check_optin` gate, and `send_link_text` — the only path that can send a text, re-checking consent in code before any network call. See "Texting and the opt-in list" below and `OPTINS.md`. |
+| `phonemsg.py` | The twin's mailbox: persists a confirmed phone message (JSONL on the Fly volume), reads the store back for `GET /messages`, and optionally forwards each save to the message sink. |
+| `sweep.py` | The end-of-call safety net: when a call's WebSocket closes, mechanically scans the transcript and saves a confirmed message the in-call tool never stored. Saving is the sweep's decision, never the model's. |
+| `outbound.py` | Outbound calling: the number allowlist, the Twilio REST call creation, and the one-use brief store that carries "why she's calling" from `/call-me` to `/voice-outbound`. |
+| `google_auth.py` | Steve's one-time helper that mints the relay's read-only Google credentials (run by Steve, on his computer, once). |
+
+Outbound calls traverse the same pipe in reverse: `POST /call-me`
+(token + allowlist checked in `app.py` / `outbound.py`) → Twilio
+places the call → Twilio fetches `/voice-outbound` → the parked
+brief rides into the session as a `<Parameter>` → the same `/ws` +
+brain loop runs the conversation.
+
+## Fly.io interface
+
+The service runs as one Fly app (`jessie-relay`,
+https://jessie-relay.fly.dev) with a persistent volume
+(`phone_data`, mounted at `/data`) holding the phone-message store,
+the live opt-in store, and the audit logs.
+
+### Endpoints
+
+| Endpoint | What it does |
+|---|---|
+| `POST /voice` | Twilio voice webhook: returns the ConversationRelay TwiML for inbound calls. |
+| `WS /ws` | The ConversationRelay protocol endpoint (setup / prompt / interrupt / dtmf / error). |
+| `GET /health` | Liveness probe: brain mode, tool state, message-store state. |
+| `GET /messages` | Phone messages the twin has taken, newest first. Token-protected. |
+| `GET /optins` | The live text opt-in list. Token-protected. |
+| `POST /optins` | Add one verified opt-in (called by the main Jessie only). Token-protected. |
+| `POST /call-me` | Place an outbound call to an allowlisted number. Token-protected. |
+| `GET\|POST /voice-outbound` | ConversationRelay TwiML for outbound calls; consumes the parked brief. |
+| `GET /` | Service name + endpoint list. |
+
+### Configuration (names only — values are never written down)
+
+Set in `fly.toml` `[env]`:
+
+- `PUBLIC_HOST` — the public hostname the TwiML points Twilio at.
+
+Read from the environment at startup (production values are Fly
+secrets, so they can change without a code deploy):
+
+- `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` — the brain's
+  model credentials (live: Anthropic; see "What it does").
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`
+  — the relay's own read-only Google credentials (see "Read-only
+  tools").
+- `PHONE_MSG_TOKEN` — guards `/messages`, `/optins`, `/call-me`.
+- `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` — arm outbound calling
+  and texting; unset = nothing can dial or text.
+- `TWILIO_FROM_NUMBER`, `ALLOWED_CALL_NUMBERS` — outbound caller ID
+  and the call allowlist.
+- `TTS_PROVIDER`, `TTS_VOICE` — the spoken voice (see "Spoken
+  voice").
+- `WELCOME_GREETING` — optional greeting override.
+- `MESSAGE_SINK_URL`, `MESSAGE_SINK_TOKEN` — optional forward of
+  each saved phone message (not yet set).
+- `OPTINS_FILE` — optional path override for the live opt-in store.
+- `SITE_CACHE_TTL_SECONDS` — optional cache lifetime for the
+  site-knowledge pages (default 21600 = 6 hours).
+
+### Deploy flow
+
+1. Edit the code in this directory; the GitHub snapshot sync
+   carries it to `main` in `jeppersons/jessie-relay`.
+2. The repo's Actions workflow builds and pushes the container
+   image.
+3. `flyctl deploy` runs **from Steve's PC** — Jessie's box cannot
+   reach Fly's remote builder, so deploys are never attempted from
+   here. Deploy from the repo directory, always (see "Deploy"
+   below for why the directory matters).
+
 ## Spoken voice (TTS)
 
 Configured in `fly.toml` `[env]` (survives deploys; `app.py` reads
 `TTS_PROVIDER` / `TTS_VOICE`):
 
-- **Current (Steve's choice, Nov 30, 2026):** `TTS_PROVIDER=ElevenLabs`,
+- **Current:** `TTS_PROVIDER=ElevenLabs`,
   `TTS_VOICE=XnHmz6eOCiUa75F6ptsE-v4` — Jessie's ElevenLabs voice (the
   `-v4` model suffix is part of the voice value, per Twilio's
   ConversationRelay voice-configuration docs).
@@ -50,12 +162,9 @@ Verify after any deploy: `POST https://jessie-relay.fly.dev/voice` —
 the returned TwiML should carry `ttsProvider="ElevenLabs"` and
 `voice="XnHmz6eOCiUa75F6ptsE-v4"`.
 
-## Phone messages — the twin's mailbox (added Dec 1, 2026)
+## Phone messages — the twin's mailbox
 
-Before this, "taking a message" was conversational only: the twin
-promised "Steve will get it word for word," nothing was stored, and the
-message evaporated at hang-up (Steve caught exactly this on a test
-call). Now the mailbox is real:
+The twin takes real, durable phone messages:
 
 1. On a call, the twin takes the caller's name and message, repeats it
    back, and — once the caller confirms — calls the
@@ -69,10 +178,8 @@ call). Now the mailbox is real:
    (mounted at `/data` in `fly.toml`), with: Denver + UTC timestamps,
    the caller's number from the setup frame, call SID, stated name,
    callback number if offered, and the message as spoken.
-3. **End-of-call sweep (`sweep.py`, added Dec 1, 2026):** the tool
-   path alone proved unreliable — on a real call the twin "took"
-   Steve's message conversationally and hung up without ever calling
-   the tool. So saving is now mechanical: when a call's WebSocket
+3. **End-of-call sweep (`sweep.py`):** the tool path alone is not
+   trusted, so saving is also mechanical. When a call's WebSocket
    closes, `app.py` runs a deterministic transcript scan; if the
    caller left a confirmed message that was not already saved
    in-call, the sweep saves it (`source: "end-of-call-sweep"` on the
@@ -83,7 +190,6 @@ call). Now the mailbox is real:
    sweep ask the brain for an extraction-only model pass
    (`brain.extract_message_via_model`) — the save itself is always
    the sweep's, never the conversational model's discretion.
-   Tests: `test_sweep.py`.
 4. Optional forward: if `MESSAGE_SINK_URL` / `MESSAGE_SINK_TOKEN` Fly
    secrets are set, each message is also POSTed there (Bearer header).
    The intended target is `pythonanywhere/jessie_phone_msg.py` on
@@ -91,6 +197,10 @@ call). Now the mailbox is real:
    the file's header carries the install steps, including the
    `?which=phone` branch for `jessie-read.py`). The local store is
    written first and is the guaranteed copy either way.
+
+Tests: `python3 test_phonemsg.py` (store write/read, the brain's
+tool-loop dispatch with stubbed Anthropic, sink delivery + dead-sink
+behavior, and the empty-message refusal) and `python3 test_sweep.py`.
 
 ### How the main Jessie reads phone messages
 
@@ -115,15 +225,10 @@ curl -s https://jessie-relay.fly.dev/messages -H "Authorization: Bearer $TOKEN"
   gains its `phone` branch, `jessie_read.py phone 20` becomes the
   second, equivalent read path.
 
-Tests: `python3 test_phonemsg.py` — store write/read, the brain's
-tool-loop dispatch (stubbed Anthropic), sink delivery + dead-sink
-behavior, and the empty-message refusal. ALL PHONE-MESSAGE TESTS
-PASSED before deploy.
+## Outbound calls
 
-## Outbound calls (added Dec 1, 2026)
-
-The twin can now call OUT, not just answer. Built in `outbound.py`,
-wired into `app.py`:
+The twin can call OUT, not just answer (`outbound.py`, wired into
+`app.py`):
 
 - `POST /call-me` — token-protected exactly like `/messages` (the
   `PHONE_MSG_TOKEN` secret, Bearer or `X-Relay-Token` header; no
@@ -178,9 +283,42 @@ these Fly secrets are set:
 Then deploy as usual (push to GitHub `main`, flyctl deploy from
 this directory) and place a test call to Steve's phone.
 
-## Read-only tools (added Nov 30, 2026)
+## Texting and the opt-in list
 
-`tools.py` gives the phone brain exactly two tools, both **read-only**:
+The twin can text the approved Mount Olympus links (the front
+door, Jessie in the Bottle, the website, the Legislators Briefing
+Book, the podcast, the Huang page, The Debates) — but only to
+numbers on the **opt-in list**, and consent is enforced in code
+(`texting.py`), never by the model. Full mechanism: `OPTINS.md`.
+
+- **Why it exists:** US A2P/TCPA rules require prior express
+  consent before a service texts someone. The only opt-in is an
+  email to jessie@muse.ai with the sender's mobile number in the
+  body; the main Jessie verifies each one and adds it through
+  `POST /optins`. No consent on record, no text — to anyone, ever.
+- **Where the list lives:** `optins.json` in this repo is the seed
+  and human-readable record; the live list is the relay's store on
+  the Fly volume, merged in on every check (no caching, no redeploy
+  to change it).
+- **How the check is enforced:** every check goes through
+  `texting.check_optin`, which returns a verdict and logs it to
+  `optin-checks.jsonl`. It runs **at call setup** — deterministically,
+  for every call, before the model speaks — and the verdict is
+  stated in the twin's system prompt as a code-computed fact; and
+  **again inside `send_link_text`** at the moment of sending, before
+  any network call. The model can ask for a text; it cannot grant
+  one.
+- **Current state:** the list holds **one entry** — Steve himself,
+  backed by five consent emails from his three addresses (see
+  `OPTINS.md`).
+
+Tests: `python3 test_texting.py` — seed/format matching, stranger
+refusal with no network attempt, the Twilio POST shape, the live
+store, `check_optin` verdicts + audit log, and the setup gate.
+
+## Read-only tools
+
+`tools.py` gives the phone brain two read-only Google tools:
 
 - `list_upcoming_events` — Steve's primary Google Calendar, next 7 days.
 - `search_gmail` — Gmail search returning subject / sender / date /
@@ -189,6 +327,37 @@ this directory) and place a test call to Steve's phone.
 There is deliberately no send, create, edit, or delete tool. Steve's
 rule is that nothing gets sent, spent, booked, or promised without his
 approval, and a phone caller must never be able to trigger a send.
+
+### Site knowledge
+
+A third read-only tool lives in `tools.py` beside the Google pair:
+`search_project_site`. The twin is the project's public phone line,
+so she can now answer what the Mount Olympus Project is, what the
+briefing book holds, and where the legislative docket stands —
+**from the live pages, never from the model's memory** (Steve's
+clean-generation rule: figures come from documents).
+
+- **Page set (fixed, small):** the front door, Jessie in the Bottle,
+  the Legislators Briefing Book, and The Debates on
+  mtolympusproject.org, plus the Legislative Briefing Dashboard at
+  karellen.mtolympusproject.org.
+- **Polite by construction:** each page is fetched at most once per
+  cache TTL (default 6 hours, `SITE_CACHE_TTL_SECONDS`) per process,
+  with an identifying User-Agent. HTML is reduced to readable
+  paragraphs (script/style stripped), and the tool returns scored
+  excerpts with the page title and URL; when the dashboard is read,
+  its "refreshed from le.utah.gov" stamp rides along so the twin can
+  date the docket facts she gives.
+- **No credentials, no Google gate:** the pages are public, so the
+  tool is handled before the Google check in `execute_tool` and
+  works while the calendar/email tools are dark. A page that fails
+  to load falls back to its stale cached copy; if nothing can be
+  read, the result is an honest error, never an invented answer.
+
+Tests: the site-knowledge section of `python3 test_tools.py` —
+stubbed pages prove the dark-mode bypass, excerpt selection, the
+dashboard stamp, the one-fetch-per-TTL cache, script stripping, and
+the all-pages-down error.
 
 ### Why the tools start dark
 
@@ -243,7 +412,7 @@ Covers: tools-dark behavior, the Anthropic tool-use loop (stubbed),
 result shaping with fake Google credentials (stubbed HTTP), and the
 demo brain's notebook/calendar fallbacks.
 
-## Local test (verified Nov 30, 2026)
+## Local test
 
 ```
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -263,14 +432,13 @@ cd ~/workspace/jessie-relay   # REQUIRED — see below
 ~/.fly/bin/flyctl deploy -a jessie-relay --image ghcr.io/jeppersons/jessie-relay:latest
 ```
 
-**Deploy from the repo directory, always.** Dec 1, 2026 lesson: a
-deploy run from any other directory silently ignores the local
-`fly.toml` (flyctl falls back to the app's stored config) — the image
-updated but the `[mounts]` section never landed, so `/data` was
-ephemeral rootfs and the first stored phone message vanished on
-restart. The fix was a deploy from this directory, which attached
-volume `phone_data` to a fresh machine; durability was then verified
-by restarting the machine and re-reading the store.
+**Deploy from the repo directory, always.** A deploy run from any
+other directory silently ignores the local `fly.toml` (flyctl falls
+back to the app's stored config) — the image updates but sections
+like `[mounts]` never land, so `/data` stays ephemeral and stored
+phone messages vanish on restart. Deploying from this directory
+attaches volume `phone_data`; durability was verified by restarting
+the machine and re-reading the store.
 
 Set as Fly secrets / env:
 
@@ -290,12 +458,72 @@ Set as Fly secrets / env:
 
 Run command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
 
-## Go-live wiring (done Nov 30, 2026)
+### Live wiring
 
-1. The Twilio number's voice webhook points at
-   `https://jessie-relay.fly.dev/voice` — live and verified by test calls.
-2. PythonAnywhere still runs SMS send/receive and the greeting+voicemail
-   flow, which remains the fallback if the relay is unreachable.
+- The Twilio number's voice webhook points at
+  `https://jessie-relay.fly.dev/voice` — live and verified by test calls.
+- PythonAnywhere still runs SMS send/receive and the greeting+voicemail
+  flow, which remains the fallback if the relay is unreachable.
+
+## Twilio Voice AI Hackathon (Track 1 — Voice AI Agent)
+
+This service is Steve's entry in the **Twilio Voice AI Hackathon**
+(submission window Dec 1, 2026 – Jan 25, 2027), entered in
+**Track 1: The Voice AI Agent** — an interactive, voice-first agent
+that gets real work done. The agent is Jessie, the phone twin of
+Steve Jepperson's assistant for the **Mount Olympus Project** (his
+legislative-research publishing project): she answers a real,
+public Twilio number (+1 385-381-6262), holds a live
+ConversationRelay conversation, reads Steve's calendar and mail
+through read-only tools, takes phone messages that are guaranteed
+to survive the hang-up (in-call tool + end-of-call sweep), places
+allowlisted outbound calls with a stated purpose, and texts
+approved project links — but only to people on the consent-first
+opt-in list, a check enforced in code twice (at call setup and
+again at send time). The code is MIT-licensed (see `LICENSE`) so
+the repo satisfies the hackathon's open-source requirement.
+
+### What's new since Dec 1, 2026
+
+The service itself launched Nov 30, 2026. Built or hardened inside
+the hackathon window:
+
+- **Dec 1, 2026 — the mailbox became real.** Phone messages moved
+  from conversational promises to a durable store (`phonemsg.py`,
+  `GET /messages`), plus the end-of-call sweep (`sweep.py`) that
+  mechanically saves any confirmed message the in-call tool missed.
+- **Dec 1, 2026 — outbound calling.** `/call-me` + `/voice-outbound`
+  (`outbound.py`): token-protected, hard allowlist, and the brief
+  mechanism that tells Jessie why she placed the call.
+- **Dec 5, 2026 — link texting with a consent gate.** `texting.py`:
+  the opt-in list (email consent only), the approved-links set, and
+  a code-level `not_opted_in` refusal before any Twilio request.
+  Tool-call and Twilio error-frame logging landed the same day, so
+  live-call failures are diagnosable from the host logs.
+- **Dec 8, 2026 — the setup-time opt-in gate + this documentation.**
+  The opt-in check now also runs deterministically at call setup
+  for every call (`texting.check_optin`, verdict stated in the
+  system prompt, every check audit-logged), closing the hole where
+  consulting the list depended on the model choosing to call the
+  send tool. Plus: `LICENSE` (MIT), `OPTINS.md`, and the
+  Architecture / Fly.io interface sections above.
+- **Dec 8, 2026 — site knowledge.** The twin can now answer
+  project and docket questions from the live site itself:
+  `search_project_site` reads the front door, Jessie in the Bottle,
+  the Legislators Briefing Book, The Debates, and the Legislative
+  Briefing Dashboard (cached, excerpts only, answer-from-the-page
+  grounding). See "Site knowledge" under Read-only tools.
+
+## History
+
+- **Nov 30, 2026** — Service launched on Fly.io. ConversationRelay
+  was the chosen path because PythonAnywhere is WSGI-only and cannot
+  host the WebSocket relay endpoint.
+- **Dec 1, 2026** — Durable phone-message store + end-of-call sweep;
+  outbound calling.
+- **Dec 5, 2026** — Link texting behind the opt-in consent gate.
+- **Dec 8, 2026** — Setup-time opt-in gate, site-knowledge tool,
+  MIT license, Architecture / Fly.io interface documentation.
 
 ## Not yet done
 

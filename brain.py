@@ -85,6 +85,13 @@ class Session:
         self.call_sid = None
         self.from_number = None
         self.to_number = None
+        # The deterministic opt-in verdict for the other party on
+        # this call, computed by texting.check_optin at setup (see
+        # Session.setup). None until setup runs. The system prompt
+        # states it as a fact (see JessieBrain._optin_line), so the
+        # twin's knowledge of the list never depends on the model
+        # remembering to check.
+        self.caller_optin = None
         # Outbound calls only: why SHE placed this call, parked by
         # /call-me and delivered as a ConversationRelay <Parameter>
         # (see outbound.py). Empty on inbound calls.
@@ -103,6 +110,26 @@ class Session:
         params = msg.get("customParameters") or {}
         if isinstance(params, dict):
             self.brief = str(params.get("brief", "") or "").strip()
+        # Deterministic opt-in gate (Dec 8, 2026): check the OTHER
+        # party's number against the text opt-in list HERE, in code,
+        # for every call, before the model says a word. On an
+        # inbound call the other party is the caller (from); on an
+        # outbound call (a brief is present) it is the person Jessie
+        # dialed (to). Until now the only check ran inside
+        # send_link_text, so whether the list was consulted at all
+        # depended on the model choosing to call that tool — Steve's
+        # complaint ("she doesn't always check whether you're on
+        # the list") was structural, and this is the fix. The check
+        # is logged by texting.check_optin; a failure here must
+        # never kill the call, so it degrades to "unknown" (None).
+        other_number = self.to_number if self.brief else self.from_number
+        try:
+            self.caller_optin = texting.check_optin(
+                other_number,
+                context="call-setup-outbound" if self.brief else "call-setup",
+            )
+        except Exception:  # noqa: BLE001 - the gate must not break a call
+            self.caller_optin = None
 
 
 class JessieBrain:
@@ -132,6 +159,39 @@ class JessieBrain:
         session.history.append({"role": "assistant", "content": text})
         return text
 
+    def _optin_line(self, session):
+        """The caller's text opt-in status as a code-computed fact,
+        stated in the system prompt alongside the date line. The
+        verdict was produced by texting.check_optin at call setup —
+        NOT by the model — so the twin starts every call already
+        knowing whether the person she's talking to may be texted.
+        Empty when setup produced no verdict (e.g. a session that
+        never saw a setup frame)."""
+        verdict = getattr(session, "caller_optin", None)
+        if not verdict:
+            return ""
+        if verdict.get("opted_in"):
+            name = verdict.get("name") or "that name"
+            return (
+                "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
+                "CONNECTED: the number the person on this call is "
+                "using IS on your text opt-in list, under the name "
+                + name
+                + ". If they ask for one of the approved links by "
+                "text, use the send_link_text tool — it checks the "
+                "list again in code before anything is sent."
+            )
+        return (
+            "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
+            "CONNECTED: the number the person on this call is using "
+            "is NOT on your text opt-in list. You cannot text them "
+            "anything, and no tool call will change that. If they "
+            "ask for a link by text, do not promise one: explain "
+            "the one email opt-in (email jessie@muse.ai with "
+            "their mobile number in the body) and offer to take a "
+            "message for Steve instead."
+        )
+
     def _system_prompt(self, session):
         """SYSTEM_PROMPT, plus today's date (computed fresh per
         session, Denver time — see _today_line) and — on an outbound
@@ -139,6 +199,9 @@ class JessieBrain:
         her first real reply opens with the purpose instead of a
         generic hello."""
         prompt = SYSTEM_PROMPT + "\n\n" + _today_line()
+        optin_line = self._optin_line(session)
+        if optin_line:
+            prompt += "\n\n" + optin_line
         brief = (getattr(session, "brief", "") or "").strip()
         if not brief:
             return prompt

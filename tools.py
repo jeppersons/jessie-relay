@@ -1,4 +1,4 @@
-"""Read-only Google tools for Jessie's phone brain.
+"""Read-only tools for Jessie's phone brain.
 
 First pass (Nov 30, 2026): exactly two tools, both READ-ONLY.
 
@@ -19,17 +19,26 @@ uses its OWN Google OAuth credentials, supplied as environment variables
 - GOOGLE_CLIENT_SECRET
 - GOOGLE_REFRESH_TOKEN   (minted once by google_auth.py, see README)
 
-Until all three are present, tools_enabled() is False and every tool
-call returns a graceful "not connected yet" result instead of raising —
-the brain stays up and the tools stay dark.
+Until all three are present, tools_enabled() is False and every Google
+tool call returns a graceful "not connected yet" result instead of
+raising — the brain stays up and the Google tools stay dark.
+
+Third tool (Dec 8, 2026): search_project_site — read-only answers
+from the Mount Olympus Project's OWN public web pages and the
+Legislative Briefing Dashboard. It needs no credentials (the pages
+are public), so it is deliberately NOT gated on the Google env: it
+works while the Google tools are dark. See the site-knowledge
+section below for the page set, the cache, and the grounding rule.
 """
 
 import base64
 import json
 import os
+import re
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 
 DENVER = ZoneInfo("America/Denver")
@@ -103,6 +112,40 @@ TOOL_DEFINITIONS = [
             "required": ["query"],
         },
     },
+    {
+        "name": "search_project_site",
+        "description": (
+            "Search the Mount Olympus Project's own public web pages "
+            "— the front door, Jessie in the Bottle, the Legislators "
+            "Briefing Book, and The Debates at mtolympusproject.org — "
+            "plus the Legislative Briefing Dashboard, and return "
+            "excerpts from the live pages. Read-only, and needs no "
+            "credentials, so it works even when the calendar/email "
+            "tools are dark. Use when a caller asks what the Mount "
+            "Olympus Project is, what is on those pages or in the "
+            "briefing book, what the notebooks cover, or about the "
+            "Utah legislative docket: session dates, deadlines, open "
+            "comment windows, upcoming events. Answer ONLY from the "
+            "returned excerpts — never from your own memory of the "
+            "project or the docket. If the excerpts do not cover the "
+            "question, say so honestly and offer to take a message "
+            "for Steve."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": (
+                        "The caller's question or topic in their own "
+                        "words, e.g. 'when does the session convene' "
+                        "or 'what is the front door page about'."
+                    ),
+                },
+            },
+            "required": ["query"],
+        },
+    },
 ]
 
 
@@ -113,6 +156,17 @@ def execute_tool(name, tool_input):
     input) comes back as a plain result the model can speak around.
     """
     tool_input = tool_input or {}
+    # The site-knowledge tool reads PUBLIC pages and needs no Google
+    # credentials, so it is handled BEFORE the Google gate: it must
+    # keep working while the calendar/email tools are dark.
+    if name == "search_project_site":
+        try:
+            query = str(tool_input.get("query") or "").strip()
+            if not query:
+                return json.dumps({"ok": False, "error": "empty_query"})
+            return json.dumps(search_project_site(query))
+        except Exception as exc:  # noqa: BLE001 - tools must never crash a call
+            return json.dumps({"ok": False, "error": f"tool_failed:{exc}"})
     if not tools_enabled():
         return json.dumps(
             {
@@ -262,3 +316,231 @@ def search_gmail(query, max_results=5):
 # Kept for possible future use; nothing in the read-only pass decodes bodies.
 def _b64_decode(data):
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+
+
+# ---------------------------------------------------------------------------
+# Site knowledge (Dec 8, 2026): answers from the project's own pages
+#
+# The twin is the Mount Olympus Project's public phone line, so she
+# should be able to say what the project is, what the briefing book
+# holds, and where the legislative docket stands — from the LIVE
+# pages, never from the model's memory (Steve's clean-generation
+# rule: figures come from documents, not from the model's head).
+#
+# Design:
+# - A small, fixed page set (below). Nothing outside it is fetched.
+# - Pages are fetched at most once per cache TTL (default 6 hours,
+#   SITE_CACHE_TTL_SECONDS) per process, with an identifying
+#   User-Agent — polite by construction; a phone line cannot hammer
+#   the site through this tool.
+# - The tool returns scored EXCERPTS (title + URL + the paragraphs
+#   that match the question), and the tool description instructs
+#   the brain to answer only from them. A page that fails to load
+#   falls back to its stale cached copy; if every page fails and
+#   nothing is cached, the result is an honest error the twin can
+#   speak around.
+# ---------------------------------------------------------------------------
+
+SITE_PAGES = [
+    ("front_door", "the front door", "https://mtolympusproject.org/front-door/"),
+    ("bottle", "Jessie in the Bottle", "https://mtolympusproject.org/jessie-in-the-bottle/"),
+    ("briefing", "the Legislators Briefing Book", "https://mtolympusproject.org/legislative-briefing/"),
+    ("debates", "The Debates", "https://mtolympusproject.org/the-debates/"),
+    ("dashboard", "the Legislative Briefing Dashboard", "https://karellen.mtolympusproject.org/"),
+]
+
+_SITE_USER_AGENT = (
+    "jessie-relay site-knowledge (Steve Jepperson's assistant line; "
+    "reads the Mount Olympus Project's own public pages)"
+)
+_SITE_MAX_TEXT_CHARS = 15000
+_SITE_EXCERPTS_PER_PAGE = 3
+_SITE_EXCERPT_CHARS = 400
+
+# key -> {"fetched_at": datetime, "title": str, "paragraphs": [str]}
+_site_cache = {}
+
+_STOPWORDS = {
+    "the", "and", "for", "what", "when", "where", "which", "who",
+    "how", "does", "did", "are", "was", "were", "about", "with",
+    "from", "that", "this", "have", "has", "can", "you", "your",
+}
+
+
+def _site_ttl_seconds():
+    try:
+        return max(60, int(os.environ.get("SITE_CACHE_TTL_SECONDS", "21600")))
+    except ValueError:
+        return 21600
+
+
+def _fetch_html(url):
+    """One polite GET of a public page. Separated so tests can stub
+    it (same pattern as _get_json)."""
+    req = urllib.request.Request(
+        url, headers={"User-Agent": _SITE_USER_AGENT}, method="GET"
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
+class _TextExtractor(HTMLParser):
+    """HTML -> (title, paragraphs). Drops script/style/noscript and
+    splits paragraphs at block-level tags, so excerpts are readable
+    spoken-source text rather than a tag salad."""
+
+    _SKIP = {"script", "style", "noscript", "svg"}
+    _BLOCK = {
+        "p", "div", "li", "ul", "ol", "tr", "section", "article",
+        "header", "footer", "main", "h1", "h2", "h3", "h4", "h5",
+        "h6", "br", "table", "blockquote", "figure",
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self._skip_depth = 0
+        self._in_title = False
+        self.title_parts = []
+        self._current = []
+        self.paragraphs = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self._SKIP:
+            self._skip_depth += 1
+        elif tag == "title":
+            self._in_title = True
+        elif tag in self._BLOCK:
+            self._flush()
+
+    def handle_endtag(self, tag):
+        if tag in self._SKIP and self._skip_depth:
+            self._skip_depth -= 1
+        elif tag == "title":
+            self._in_title = False
+        elif tag in self._BLOCK:
+            self._flush()
+
+    def _flush(self):
+        text = " ".join(" ".join(self._current).split())
+        self._current = []
+        if len(text) >= 3:
+            self.paragraphs.append(text)
+
+    def handle_data(self, data):
+        if self._skip_depth:
+            return
+        if self._in_title:
+            self.title_parts.append(data)
+        elif data.strip():
+            self._current.append(data.strip())
+
+    def finish(self):
+        self._flush()
+        title = " ".join(" ".join(self.title_parts).split())
+        # De-duplicate consecutive repeats (nav menus echo themselves
+        # in WordPress themes) and cap the stored text.
+        out, total = [], 0
+        for para in self.paragraphs:
+            if out and out[-1] == para:
+                continue
+            out.append(para)
+            total += len(para)
+            if total >= _SITE_MAX_TEXT_CHARS:
+                break
+        return title, out
+
+
+def _html_to_paragraphs(html):
+    parser = _TextExtractor()
+    parser.feed(html)
+    return parser.finish()
+
+
+def _site_page(key, label, url):
+    """The cached page, refetched only when stale. Returns None when
+    the page has never loaded and cannot be fetched now."""
+    cached = _site_cache.get(key)
+    now = datetime.now(timezone.utc)
+    if cached and (now - cached["fetched_at"]).total_seconds() < _site_ttl_seconds():
+        return cached
+    try:
+        title, paragraphs = _html_to_paragraphs(_fetch_html(url))
+        if not paragraphs:
+            raise ValueError("no readable text")
+        entry = {"fetched_at": now, "title": title, "paragraphs": paragraphs}
+        _site_cache[key] = entry
+        return entry
+    except Exception:  # noqa: BLE001 - a dead page must not kill the tool
+        return cached  # stale beats nothing; None if never loaded
+
+
+def _query_terms(query):
+    words = re.findall(r"[a-z0-9][a-z0-9'\-]*", (query or "").lower())
+    return [w for w in words if len(w) >= 3 and w not in _STOPWORDS]
+
+
+def search_project_site(query):
+    """Search the project pages + dashboard for excerpts answering
+    the query. Returns a result dict (never raises for fetch
+    problems): {ok, query, sources: [{page, url, title, excerpts}],
+    note} — plus dashboard_stamp when the dashboard's refresh line
+    is on the page, so the twin can date the docket facts she gives.
+    """
+    terms = _query_terms(query)
+    sources = []
+    loaded = 0
+    dashboard_stamp = ""
+    for key, label, url in SITE_PAGES:
+        page = _site_page(key, label, url)
+        if page is None:
+            continue
+        loaded += 1
+        if key == "dashboard":
+            for para in page["paragraphs"]:
+                if "refreshed from" in para.lower():
+                    dashboard_stamp = para
+                    break
+        scored = []
+        for para in page["paragraphs"]:
+            low = para.lower()
+            score = sum(1 for term in set(terms) if term in low)
+            if score:
+                scored.append((score, para))
+        scored.sort(key=lambda item: -item[0])
+        excerpts = [
+            para[:_SITE_EXCERPT_CHARS] for _, para in scored[:_SITE_EXCERPTS_PER_PAGE]
+        ]
+        if excerpts:
+            sources.append(
+                {"page": label, "url": url, "title": page["title"], "excerpts": excerpts}
+            )
+    if not loaded:
+        return {
+            "ok": False,
+            "error": "site_unreachable",
+            "note": (
+                "The project website could not be reached just now. "
+                "Say so honestly and offer to take a message for Steve."
+            ),
+        }
+    result = {
+        "ok": True,
+        "query": query,
+        "sources": sources,
+        "note": (
+            "Answer ONLY from these excerpts, in plain spoken words, "
+            "and name the page an answer comes from when it helps. "
+            "If they do not cover the caller's question, say the "
+            "pages don't seem to cover it and offer to take a "
+            "message for Steve — never fill the gap from memory."
+        ),
+    }
+    if dashboard_stamp:
+        result["dashboard_stamp"] = dashboard_stamp
+    if not sources:
+        result["note"] = (
+            "The project pages were read, but nothing on them matched "
+            "the caller's question. Say so honestly — do not answer "
+            "from memory — and offer to take a message for Steve."
+        )
+    return result

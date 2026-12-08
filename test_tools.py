@@ -97,6 +97,25 @@ check("tool loop made 2 model calls", calls["n"] == 2)
 check("tool loop returned final text", "take a message" in reply)
 check("history has final pair", len(session.history) == 2)
 
+# 2b. The system prompt carries a fresh "today" anchor (Dec 5, 2026 fix:
+# the twin was never told the date, so callers' weekdays resolved
+# against a guess). Expected value computed independently here.
+from datetime import datetime as _dt  # noqa: E402
+from zoneinfo import ZoneInfo as _ZI  # noqa: E402
+
+_denver_now = _dt.now(_ZI("America/Denver"))
+_expected_today = (
+    f"Today is {_denver_now:%A, %B} {_denver_now.day}, {_denver_now.year}."
+)
+check(
+    "system prompt anchors today's date",
+    _expected_today in jb._system_prompt(session),
+)
+check(
+    "today anchor names the Denver zone",
+    "(America/Denver)" in jb._system_prompt(session),
+)
+
 
 # 3. Fake Google credentials + stubbed Google HTTP ----------------------
 os.environ["GOOGLE_CLIENT_ID"] = "fake-client-id"
@@ -106,17 +125,29 @@ check("tools enabled with env", google_tools.tools_enabled() is True)
 
 google_tools._access_token = lambda: "fake-access-token"
 
+seen = {}
+
 
 def fake_get(url, token):
     assert token == "fake-access-token"
     if "calendars/primary/events" in url:
+        seen["calendar_url"] = url
         return {
             "items": [
                 {
                     "summary": "Movie Club",
                     "start": {"dateTime": "2026-12-07T13:45:00-07:00"},
+                    "end": {"dateTime": "2026-12-07T15:15:00-07:00"},
                     "location": "Broadway Centre Cinemas",
-                }
+                },
+                {
+                    "summary": "Flight to Hartford",
+                    "start": {"dateTime": "2026-12-11T08:00:00-07:00"},
+                },
+                {
+                    "summary": "Cardioversion",
+                    "start": {"date": "2026-12-08"},
+                },
             ]
         }
     if "messages? " in url or "messages?" in url:
@@ -138,10 +169,34 @@ def fake_get(url, token):
 google_tools._get_json = fake_get
 events = json.loads(google_tools.execute_tool("list_upcoming_events", {"days": 7}))
 check("events ok", events.get("ok") is True)
+# Events now reach the brain as finished plain-English sentences, with
+# the weekday and Denver time computed by code in tools.py — never as
+# raw timestamps for the model to reinterpret (Dec 5, 2026 fix).
 check(
-    "event shaped",
-    events["events"][0]["title"] == "Movie Club"
-    and "Broadway" in events["events"][0]["location"],
+    "timed event formatted as a sentence",
+    events["events"][0]
+    == "Monday, December 7, 2026 at 1:45 PM to 3:15 PM "
+    "— Movie Club (Broadway Centre Cinemas)",
+)
+check(
+    "weekday computed by code (Dec 7, 2026 is a Monday)",
+    events["events"][0].startswith("Monday, December 7, 2026"),
+)
+check(
+    "timed event without end formatted",
+    events["events"][1] == "Friday, December 11, 2026 at 8:00 AM — Flight to Hartford",
+)
+check(
+    "all-day event formatted",
+    events["events"][2] == "Tuesday, December 8, 2026 (all day) — Cardioversion",
+)
+check(
+    "no raw ISO timestamps reach the brain",
+    "2026-12-07T" not in json.dumps(events),
+)
+check(
+    "calendar query widened to 25 results",
+    "maxResults=25" in seen.get("calendar_url", ""),
 )
 mail = json.loads(
     google_tools.execute_tool("search_gmail", {"query": "from:iva"})
@@ -164,6 +219,130 @@ check("demo notebook fallback", "main desk" in r1)
 s2 = demo.new_session()
 r2 = asyncio.run(demo.reply(s2, "What's on the calendar?"))
 check("demo calendar dark line", "aren't connected yet" in r2)
+
+
+# 5. Site knowledge: public pages, no Google credentials needed ---------
+# Google env is popped at this point (tools dark) — the site tool
+# must still work, because it reads public pages only.
+check("google tools dark for site tests", google_tools.tools_enabled() is False)
+
+FAKE_PAGES = {
+    "https://mtolympusproject.org/front-door/": (
+        "<html><head><title>Front Door — Mount Olympus</title>"
+        "<script>var secret = 'scriptonlyword';</script></head><body>"
+        "<p>The front door: research you can argue with.</p>"
+        "<p>Every claim in a notebook is tied to the document it came from.</p>"
+        "</body></html>"
+    ),
+    "https://mtolympusproject.org/jessie-in-the-bottle/": (
+        "<html><head><title>Jessie in the Bottle</title></head><body>"
+        "<p>Meet Jessie, the Mount Olympus Project's assistant, inside a notebook.</p>"
+        "</body></html>"
+    ),
+    "https://mtolympusproject.org/legislative-briefing/": (
+        "<html><head><title>Legislators Briefing Book</title></head><body>"
+        "<p>Briefings for Utah legislators on six topics, from AI in education to land use.</p>"
+        "</body></html>"
+    ),
+    "https://mtolympusproject.org/the-debates/": (
+        "<html><head><title>The Debates</title></head><body>"
+        "<p>Six short audio debates from the legislative notebooks.</p>"
+        "</body></html>"
+    ),
+    "https://karellen.mtolympusproject.org/": (
+        "<html><head><title>Legislative Briefing Dashboard</title></head><body>"
+        "<p class=\"stamp\">Docket refreshed from le.utah.gov primary sources, Dec 6, 2026.</p>"
+        "<p>Session convenes Tuesday, January 19, 2027. Adjournment Friday, March 5, 2027.</p>"
+        "</body></html>"
+    ),
+}
+
+fetch_count = {"n": 0}
+real_fetch = google_tools._fetch_html
+
+
+def fake_fetch(url):
+    fetch_count["n"] += 1
+    if url in FAKE_PAGES:
+        return FAKE_PAGES[url]
+    raise OSError("no fake page for " + url)
+
+
+google_tools._fetch_html = fake_fetch
+google_tools._site_cache.clear()
+
+site = json.loads(
+    google_tools.execute_tool(
+        "search_project_site", {"query": "when does the session convene"}
+    )
+)
+check("site tool ok while google dark", site.get("ok") is True)
+check(
+    "site tool found the dashboard excerpt",
+    any(
+        "January 19, 2027" in ex
+        for src in site.get("sources", [])
+        for ex in src["excerpts"]
+    ),
+)
+check(
+    "site tool captured the dashboard stamp",
+    "Dec 6, 2026" in site.get("dashboard_stamp", ""),
+)
+fetches_after_first = fetch_count["n"]
+check("first search fetched the 5 pages", fetches_after_first == 5)
+
+site2 = json.loads(
+    google_tools.execute_tool(
+        "search_project_site", {"query": "what is the front door"}
+    )
+)
+check(
+    "front door excerpt returned",
+    any(
+        "argue with" in ex
+        for src in site2.get("sources", [])
+        for ex in src["excerpts"]
+    ),
+)
+check("cache: second search fetched nothing", fetch_count["n"] == fetches_after_first)
+
+script_probe = json.loads(
+    google_tools.execute_tool(
+        "search_project_site", {"query": "scriptonlyword"}
+    )
+)
+check(
+    "script content never reaches excerpts",
+    all(
+        "scriptonlyword" not in ex
+        for src in script_probe.get("sources", [])
+        for ex in src["excerpts"]
+    ),
+)
+check(
+    "no-match search still ok, with the honest note",
+    script_probe.get("ok") is True
+    and "nothing on them matched" in script_probe.get("note", ""),
+)
+empty = json.loads(google_tools.execute_tool("search_project_site", {"query": "  "}))
+check("site tool empty query refused", empty.get("ok") is False)
+
+
+def dead_fetch(url):
+    raise OSError("site down")
+
+
+google_tools._fetch_html = dead_fetch
+google_tools._site_cache.clear()
+down = json.loads(
+    google_tools.execute_tool("search_project_site", {"query": "front door"})
+)
+check(
+    "all pages down + empty cache -> honest error",
+    down.get("ok") is False and down.get("error") == "site_unreachable",
+)
+google_tools._fetch_html = real_fetch
 
 print()
 if failures:

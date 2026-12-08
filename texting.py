@@ -26,6 +26,22 @@ Sending:
 - The tool result is the source of truth for what the twin may say:
   ok=True means Twilio accepted the text; anything else means she
   must use the fallback wording in the result's note.
+
+The setup-time gate (added Dec 8, 2026):
+- The send-path check alone left a structural hole: whether the
+  list was consulted at all depended on the model choosing to call
+  the send_link_text tool — Steve's complaint was that the twin
+  "doesn't always check whether you're on the list." So the check
+  now ALSO runs deterministically at call setup: brain.Session.
+  setup calls check_optin on the other party's number for EVERY
+  call, before the model says a word, and the verdict is stated in
+  the system prompt as a code-computed fact (same pattern as the
+  date line). The send-path check stays — it re-verifies at the
+  moment of sending.
+- EVERY check (setup or send path) goes through check_optin, which
+  appends one line to optin-checks.jsonl beside the store and
+  prints a flushed line for the Fly logs. A check that leaves no
+  trace is a check that can't be audited.
 """
 
 import json
@@ -179,10 +195,60 @@ def list_optins():
 
 
 def is_opted_in(number):
+    """Pure predicate, no logging: True iff the number is on the
+    merged opt-in list. Callers that make a DECISION should use
+    check_optin instead, so the check is audited."""
     target = canonical(number)
     if not target:
         return False
     return any(entry["number"] == target for entry in list_optins())
+
+
+def _log_check(record):
+    record = dict(record)
+    record["ts"] = datetime.now(timezone.utc).astimezone(DENVER).isoformat()
+    path = os.path.join(os.path.dirname(store_path()), "optin-checks.jsonl")
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except Exception:  # noqa: BLE001 - logging must never block a call
+        pass
+
+
+def check_optin(number, context=""):
+    """THE opt-in gate: a deterministic, logged membership check.
+
+    Returns {"number", "opted_in", "name", "context"} — number in
+    canonical +1 form ("" when unparseable), name the list entry's
+    name ("" when not on the list). Every call appends one line to
+    optin-checks.jsonl beside the store and prints a flushed line
+    for the host logs, so any check — at call setup or at send
+    time — can be audited after the fact. Never raises on a bad
+    number; an unparseable number is simply not on the list.
+    """
+    target = canonical(number)
+    match = None
+    if target:
+        for entry in list_optins():
+            if entry["number"] == target:
+                match = entry
+                break
+    verdict = {
+        "number": target,
+        "opted_in": match is not None,
+        "name": match["name"] if match else "",
+        "context": (context or "").strip(),
+    }
+    _log_check(verdict)
+    print(
+        "opt-in check: "
+        + (target or "(unparseable number)")
+        + (" -> ON list" if verdict["opted_in"] else " -> NOT on list")
+        + (f" ({verdict['name']})" if verdict["name"] else "")
+        + (f" context={verdict['context']}" if verdict["context"] else ""),
+        flush=True,
+    )
+    return verdict
 
 
 def add_optin(name, number, source=""):
@@ -224,7 +290,7 @@ def send_link_text(to_number, link, opener=None):
         result = {"ok": False, "error": "no_number"}
         _log_outcome({"to": to_number, "link": link, **result})
         return result
-    if not is_opted_in(to):
+    if not check_optin(to, context="send_link_text")["opted_in"]:
         result = {"ok": False, "error": "not_opted_in", "to": to, "link": link}
         _log_outcome(result)
         return result

@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.phone-msg-token
+phone-messages.jsonl
+optins.jsonl
+optin-checks.jsonl

@@ -10,6 +10,13 @@ Proves:
    the right From/To/Body and returns the SID.
 4. add_optin writes the live store; the new number then matches and
    list_optins shows it once.
+5. check_optin (the deterministic gate): correct verdicts for a
+   listed number, a stranger, and an unparseable number — and EVERY
+   check lands in the optin-checks.jsonl audit log.
+6. The call-setup gate: brain.Session.setup checks the other
+   party's number in code (inbound: the caller; outbound: the
+   dialed number), and the brain's system prompt states the verdict
+   as a fact for both a listed and an unlisted caller.
 """
 
 import json
@@ -82,6 +89,66 @@ def main():
     numbers = [e["number"] for e in texting.list_optins()]
     assert numbers.count("+18015551234") == 1 and len(numbers) == 2, numbers
     print("4. add_optin + live store OK")
+
+    # 5. check_optin verdicts + audit log
+    log_path = os.path.join(_TMP, "optin-checks.jsonl")
+
+    def logged_checks():
+        if not os.path.exists(log_path):
+            return []
+        with open(log_path, encoding="utf-8") as fh:
+            return [json.loads(line) for line in fh if line.strip()]
+
+    before = len(logged_checks())
+    verdict = texting.check_optin("(801) 707-9100", context="test")
+    assert verdict["opted_in"] is True and verdict["number"] == "+18017079100", verdict
+    assert verdict["name"] == "Steve Jepperson", verdict
+    verdict = texting.check_optin("801-555-9999", context="test")
+    assert verdict["opted_in"] is False and verdict["number"] == "+18015559999", verdict
+    assert verdict["name"] == "", verdict
+    verdict = texting.check_optin("not a number", context="test")
+    assert verdict["opted_in"] is False and verdict["number"] == "", verdict
+    records = logged_checks()
+    assert len(records) == before + 3, records
+    assert [r["opted_in"] for r in records[-3:]] == [True, False, False], records
+    assert all(r["context"] == "test" and "ts" in r for r in records[-3:]), records
+    print("5. check_optin verdicts + audit log OK")
+
+    # 6. setup gate + prompt fact (brain imported lazily: it reads
+    # env at construction only, and no network happens here)
+    import brain as brain_mod
+
+    b = brain_mod.JessieBrain()
+    inbound = b.new_session()
+    inbound.setup(
+        {"type": "setup", "callSid": "CAtest-in", "from": "801 707 9100",
+         "to": "+13853816262"}
+    )
+    assert inbound.caller_optin and inbound.caller_optin["opted_in"] is True, (
+        inbound.caller_optin
+    )
+    assert "IS on your text opt-in list" in b._system_prompt(inbound)
+    stranger = b.new_session()
+    stranger.setup(
+        {"type": "setup", "callSid": "CAtest-out", "from": "+18015559999",
+         "to": "+13853816262"}
+    )
+    assert stranger.caller_optin and stranger.caller_optin["opted_in"] is False, (
+        stranger.caller_optin
+    )
+    assert "NOT on your text opt-in list" in b._system_prompt(stranger)
+    outbound_session = b.new_session()
+    outbound_session.setup(
+        {"type": "setup", "callSid": "CAtest-ob", "from": "+13853816262",
+         "to": "+18017079100", "customParameters": {"brief": "test brief"}}
+    )
+    assert outbound_session.caller_optin["opted_in"] is True, (
+        outbound_session.caller_optin
+    )
+    assert outbound_session.caller_optin["number"] == "+18017079100", (
+        outbound_session.caller_optin
+    )
+    print("6. setup gate + system-prompt verdict OK")
 
     print("ALL TEXTING TESTS PASSED")
 
