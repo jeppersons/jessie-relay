@@ -251,10 +251,35 @@ The twin takes real, durable phone messages:
    the file's header carries the install steps, including the
    `?which=phone` branch for `jessie-read.py`). The local store is
    written first and is the guaranteed copy either way.
+5. **Caller recall (`recall_caller_messages`, Dec 8, 2026):** the
+   same store is also the twin's one narrow memory. A returning
+   caller can ask "did Steve get my message?" and — under two
+   code-level locks — hear their own words back. Lock one,
+   CONSENT: at the moment of the lookup, `texting.check_optin`
+   re-verifies the calling number against the LIVE opt-in store
+   (the one `POST /optins` writes to; an opt-in the main Jessie
+   adds is visible to the very next call, no redeploy). Not on the
+   list → the tool returns no message content at all, not even the
+   caller's own, and the twin neither confirms nor denies that a
+   message exists. Lock two, OWNERSHIP: the tool takes no number
+   argument — the number comes from the call's setup frame — and
+   only that number's records are returned, so cross-number reads
+   are impossible by construction and a number a caller merely says
+   out loud can never steer the lookup. Consent and recall are two
+   separate fields on the number-keyed caller profile: being
+   remembered never creates an opt-in. Records from the current
+   call are excluded (recall is about earlier calls); records old
+   enough to lack a stored caller number match on callback number
+   or the opt-in entry's name, behind the same gate. Design target:
+   the "Stefan test" — leave a message in call 1, call back in
+   call 2 from the same number, ask, and be answered from the store.
 
 Tests: `python3 test_phonemsg.py` (store write/read, the brain's
 tool-loop dispatch with stubbed Anthropic, sink delivery + dead-sink
-behavior, and the empty-message refusal) and `python3 test_sweep.py`.
+behavior, and the empty-message refusal), `python3 test_sweep.py`,
+and `python3 test_recall.py` (the Stefan scenario end-to-end, the
+non-opted-in refusal with no content leak, cross-number isolation,
+stated-number immunity, and the legacy fallback).
 
 ### How the main Jessie reads phone messages
 
@@ -541,6 +566,17 @@ logged-and-ended; and outbound calling is **not** ported — TAC's
 relay session does not surface the setup frame's custom parameters,
 so the `/call-me` brief cannot reach the brain under TAC yet.
 
+The caller-recall tool (see "Phone messages", step 5) needed **no
+adapter work at all**: it lives in the shared brain/tool layer
+(`phonemsg.py` + `texting.py`, dispatched by `brain.py`), so this
+entrypoint carries it identically — TAC hands `Session.setup()` the
+caller's number from its setup frame, and the recall lookup keys on
+exactly that. Both TAC tests still pass with the feature in. Like
+the entrypoint itself, the recall tool is **in the repo, not
+deployed**: the live line runs `app.py`, and recall reaches it only
+when Steve pulls this code and deploys — at which point it ships
+under `app.py`, not under TAC.
+
 Run it locally (demo brain, dummy Twilio credentials — relay-only
 mode makes no Twilio API calls):
 
@@ -610,8 +646,8 @@ the hackathon window:
   `{"type": "end"}` frame once her goodbye line has played — tested
   against the full suite, including the false-positive case (a long
   sentence that merely contains "that's all" does not end the call).
-  In the code now; live on the line with the next deploy from
-  Steve's PC.
+  Deployed from Steve's PC the same evening and verified by a live
+  test call — she hangs up.
 - **Dec 8, 2026 — Agent Connect entrypoint, spike-verified and
   included.** `tac_app.py` fronts the *unmodified* brain with
   Twilio Agent Connect (v2.7.0) in ConversationRelay-only mode: a
@@ -622,6 +658,25 @@ the hackathon window:
   and TAC adds Twilio signature validation on every route, which
   the hand-rolled `app.py` lacks. It is **not deployed**: the live
   line runs `app.py`. See "Agent Connect entrypoint" below.
+- **Dec 8, 2026 — caller recall, consent-gated (the Stefan test).**
+  A new read-only brain tool, `recall_caller_messages`
+  (`phonemsg.py`), gives the twin one narrow memory: messages a
+  caller left on earlier calls from the number they are calling
+  from now. Steve's design: one caller profile keyed by phone
+  number, with consent and recall as two separate fields — being
+  remembered never creates an opt-in. The tool takes no number
+  argument (the number comes from the call's setup frame, so a
+  number spoken aloud can never steer it), re-verifies the number
+  against the live opt-in store in code at lookup time, and
+  returns only that number's own earlier messages — and only if
+  the number is opted in; otherwise it returns nothing, and the
+  twin neither confirms nor denies that a message exists. It
+  lives in the shared brain/tool layer, so both entrypoints carry
+  it unchanged (the TAC adapter needed no new code), and it ships
+  to the live line under `app.py` — **in the repo, not yet
+  deployed**: it goes live with Steve's next pull + deploy, after
+  which the Stefan test can be run against the real number. See
+  "Phone messages", step 5.
 
 ## History
 
@@ -636,8 +691,11 @@ the hackathon window:
 
 ## Not yet done
 
-- The Dec 8 hang-up fix is in the code and tested; it goes live on
-  the phone line with the next `flyctl deploy` from Steve's PC.
+- Caller recall is in the repo and fully tested (`test_recall.py`);
+  it goes live on the phone line with Steve's next pull + deploy
+  from his PC. Until then the live twin still cannot look up
+  earlier messages, and the Stefan test remains a local-suite pass,
+  not a live-line result.
 - PythonAnywhere message forwarder install (Steve-side; see "Phone
   messages") — until then the relay's own store + `GET /messages` is
   the one live read path for phone messages, and `MESSAGE_SINK_URL`

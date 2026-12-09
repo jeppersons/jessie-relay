@@ -4,9 +4,12 @@ Modes, chosen by environment:
 - If OPENAI_API_KEY is set and OPENAI_BASE_URL points at Anthropic
   (the live configuration), replies come from Claude via Anthropic's
   NATIVE Messages API, with tools offered on every turn: the read-only
-  Google tools (tools.py) and save_phone_message (phonemsg.py), the
-  mailbox tool that persists a confirmed message for Steve to the
-  relay's durable store instead of letting it evaporate at hang-up.
+  Google tools (tools.py) and the mailbox tools (phonemsg.py) —
+  save_phone_message, which persists a confirmed message for Steve
+  to the relay's durable store instead of letting it evaporate at
+  hang-up, and recall_caller_messages, which — behind the opt-in
+  gate, for the calling number only — lets a returning caller hear
+  back their own earlier messages.
 - If OPENAI_API_KEY is set with any other base URL, replies come from
   that OpenAI-compatible chat endpoint (no tools; legacy path).
 - Otherwise a built-in demo brain answers, so the service can be tested
@@ -327,6 +330,13 @@ class JessieBrain:
             parsed.get("events"), list
         ):
             detail = f" events={len(parsed['events'])}"
+        elif name == "recall_caller_messages" and isinstance(
+            parsed.get("messages"), list
+        ):
+            detail = (
+                f" opted_in={parsed.get('opted_in')}"
+                f" messages={len(parsed['messages'])}"
+            )
         elif parsed.get("error"):
             detail = f" error={parsed['error']}"
         print(f"tool call: {name} -> {status}{detail}", flush=True)
@@ -354,6 +364,11 @@ class JessieBrain:
                     }
                 )
             return result
+        if name == "recall_caller_messages":
+            # Mailbox module again: the lookup needs the session
+            # (the caller number comes from it, never from the tool
+            # input) and the opt-in gate lives in phonemsg/texting.
+            return phonemsg.execute_recall(session, tool_input)
         if name == "send_link_text":
             return texting.execute_send(session, tool_input)
         return google_tools.execute_tool(name, tool_input)

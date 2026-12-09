@@ -39,6 +39,27 @@ How it works now:
 A record carries: id, ts (ISO, America/Denver), ts_utc, caller_number
 (from the ConversationRelay setup frame), call_sid, caller_name,
 callback_number (only if offered), message (as spoken).
+
+Caller recall (added Dec 8, 2026, Steve's design): one caller
+profile keyed by phone number, carrying two SEPARATE fields —
+consent (the opt-in record, owned by texting.py) and recall (what
+that number left behind, this store). The recall_caller_messages
+tool below lets the twin answer a returning caller's "did Steve
+get my message?" — but only under both locks: the number must be
+on the opt-in list (verdict from texting.check_optin, computed in
+code at lookup time, never by the model), and only that number's
+own messages are ever returned. Being remembered never creates
+an opt-in, and an opt-in only ever unlocks the caller's OWN words.
+The tool takes no arguments: the number always comes from the
+session (the ConversationRelay setup frame), so a number a caller
+merely says out loud can never steer the lookup, and cross-number
+reads are impossible by construction.
+
+Legacy fallback: a record whose caller_number is missing (the
+field has been stored since this module was built, so these are
+rare) is matched on its callback_number, or on caller_name equal
+to the name on the number's opt-in entry. The fallback only ever
+runs behind the same opt-in gate.
 """
 
 import json
@@ -47,6 +68,8 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+
+import texting
 
 DENVER = ZoneInfo("America/Denver")
 
@@ -107,7 +130,33 @@ TOOL_DEFINITIONS = [
             },
             "required": ["caller_name", "message"],
         },
-    }
+    },
+    {
+        "name": "recall_caller_messages",
+        "description": (
+            "Look up messages this caller left on EARLIER calls, so "
+            "you can answer 'did Steve get my message?' or 'what did "
+            "I say last time?'. It takes NO arguments and can only "
+            "ever look up the number the person is calling from "
+            "right now — there is no way to ask about any other "
+            "number, and a number the caller merely says out loud is "
+            "never used. The tool checks the opt-in list in code "
+            "first: only if this number is on the list does it "
+            "return the caller's own earlier messages. If it says "
+            "the number is not on the list, it returns nothing — do "
+            "not confirm or deny that any earlier message exists, "
+            "do not guess, and do not mention any other caller. "
+            "Offer to take a fresh message now and explain the one "
+            "email opt-in (email jessie@muse.ai with their mobile "
+            "number in the body). The result is the truth: only "
+            "report messages the tool actually returns."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+        },
+    },
 ]
 
 
@@ -186,17 +235,192 @@ def execute_save(session, tool_input):
     return json.dumps(result)
 
 
-def read_messages(limit=20):
-    """Newest-first list of stored messages (for GET /messages)."""
+def _read_all_records():
+    """Every stored record, oldest first. (read_messages caps at
+    the tail of the file; recall needs the whole store.)"""
     path = store_path()
     if not os.path.exists(path):
         return []
-    with open(path, encoding="utf-8") as fh:
-        lines = [ln for ln in fh.read().splitlines() if ln.strip()]
     out = []
-    for ln in lines[-max(1, limit):]:
-        try:
-            out.append(json.loads(ln))
-        except json.JSONDecodeError:
+    with open(path, encoding="utf-8") as fh:
+        for ln in fh:
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                out.append(json.loads(ln))
+            except json.JSONDecodeError:
+                continue
+    return out
+
+
+def read_messages(limit=20):
+    """Newest-first list of stored messages (for GET /messages)."""
+    records = _read_all_records()
+    return list(reversed(records[-max(1, limit):]))
+
+
+# ---------------------------------------------------------------------------
+# Caller recall (Dec 8, 2026): the Stefan test. A caller leaves a
+# message in call 1, calls back in call 2 from the same number, and
+# asks "did Steve get my message?" — this is the lookup that lets
+# the twin answer truthfully. Two locks, both in code:
+#
+# 1. CONSENT: the verdict comes from texting.check_optin against
+#    the LIVE opt-in store (the one POST /optins writes to) at the
+#    moment of the lookup — the same re-verification pattern
+#    send_link_text uses at send time. Not opted in -> NO message
+#    content is returned, not even the caller's own.
+# 2. OWNERSHIP: the number comes from the session (the setup
+#    frame), never from the tool input — the tool takes no number
+#    argument at all — and only records belonging to that number
+#    are returned. Cross-number reads are impossible by
+#    construction.
+# ---------------------------------------------------------------------------
+
+
+def _when_line(record):
+    """A record's Denver timestamp as one plain-English sentence
+    fragment — 'Monday, December 8, 2026 at 3:12 PM' — computed in
+    code so the model never does date math (same rule as the
+    calendar tool in tools.py). '' when unparseable."""
+    try:
+        dt = datetime.fromisoformat(record.get("ts") or "")
+    except ValueError:
+        return ""
+    return f"{dt:%A, %B} {dt.day}, {dt.year} at {dt.strftime('%I:%M %p').lstrip('0')}"
+
+
+def messages_for_number(number, exclude_call_sid=None, limit=5):
+    """Prior saved messages belonging to ONE number, newest first.
+
+    Primary key: the record's caller_number (stored from the setup
+    frame at save time). Legacy fallback for a record with no
+    usable caller_number: its callback_number matches, or its
+    caller_name equals the name on this number's opt-in entry.
+    Records from the current call (exclude_call_sid) are excluded —
+    recall is about EARLIER calls. Callers must gate on the opt-in
+    verdict themselves; this helper only does the matching.
+    """
+    target = texting.canonical(number)
+    if not target:
+        return []
+    entry_name = ""
+    for entry in texting.list_optins():
+        if entry["number"] == target:
+            entry_name = (entry.get("name") or "").strip().lower()
+            break
+    out = []
+    for record in _read_all_records():
+        if exclude_call_sid and record.get("call_sid") == exclude_call_sid:
             continue
-    return list(reversed(out))
+        rec_num = texting.canonical(record.get("caller_number") or "")
+        if rec_num:
+            if rec_num != target:
+                continue
+        else:
+            callback = texting.canonical(record.get("callback_number") or "")
+            name_match = bool(entry_name) and (
+                (record.get("caller_name") or "").strip().lower() == entry_name
+            )
+            if callback != target and not name_match:
+                continue
+        item = {
+            "caller_name": record.get("caller_name", ""),
+            "message": record.get("message", ""),
+            "when": _when_line(record),
+        }
+        if (record.get("callback_number") or "").strip():
+            item["callback_number"] = record["callback_number"]
+        out.append(item)
+    return list(reversed(out))[: max(1, limit)]
+
+
+def recall_caller_messages(session):
+    """The recall lookup for the CURRENT caller. Returns a result
+    dict of code-computed facts for the tool_result — the model
+    reports them; it never decides them."""
+    number = texting.canonical(getattr(session, "from_number", None) or "")
+    if not number:
+        return {
+            "ok": False,
+            "error": "no_caller_number",
+            "note": (
+                "This call has no caller number to look up, so no "
+                "earlier messages can be checked. Do not guess. "
+                "Offer to take a message for Steve now."
+            ),
+        }
+    verdict = texting.check_optin(number, context="recall_caller_messages")
+    if not verdict["opted_in"]:
+        return {
+            "ok": True,
+            "opted_in": False,
+            "caller_number": number,
+            "messages": [],
+            "note": (
+                "This caller's number is NOT on the opt-in list, so "
+                "NO earlier messages may be shown to them — not even "
+                "their own. Do not confirm or deny that any earlier "
+                "message from them exists, do not guess, and never "
+                "mention any other caller or their messages. If "
+                "they say they left a message before, thank them, "
+                "offer to take a fresh message now, and explain the "
+                "one email opt-in: email jessie@muse.ai with their "
+                "mobile number in the body. Once they are on the "
+                "list, their earlier messages can be checked on a "
+                "future call."
+            ),
+        }
+    messages = messages_for_number(
+        number, exclude_call_sid=getattr(session, "call_sid", None)
+    )
+    result = {
+        "ok": True,
+        "opted_in": True,
+        "caller_number": number,
+        "optin_name": verdict.get("name", ""),
+        "messages": messages,
+    }
+    if messages:
+        result["note"] = (
+            "These are the earlier messages saved from THIS "
+            "caller's own number — the only number you may ever "
+            "look up. You may confirm that their message reached "
+            "Steve's desk and read back or summarize what they "
+            "themselves left. Dates are already worded for you; "
+            "state them exactly. Never mention any other caller."
+        )
+    else:
+        result["note"] = (
+            "This caller's number IS on the opt-in list, but no "
+            "earlier message from this number is on file. Say so "
+            "plainly — do not invent one — and offer to take a "
+            "message now."
+        )
+    return result
+
+
+def execute_recall(session, tool_input):
+    """Tool entry point: returns a JSON string for the tool_result.
+
+    tool_input is accepted for dispatch symmetry and DELIBERATELY
+    ignored: the tool defines no number argument, so nothing the
+    caller (or the model) puts in it can steer the lookup away
+    from the session's own caller number.
+    """
+    try:
+        return json.dumps(recall_caller_messages(session))
+    except Exception as exc:  # noqa: BLE001 - a lookup must never crash a call
+        return json.dumps(
+            {
+                "ok": False,
+                "error": f"recall_failed:{exc}",
+                "note": (
+                    "The message lookup is having trouble right now. "
+                    "Apologize, say so plainly, and offer to take a "
+                    "message for Steve instead. Do not guess whether "
+                    "an earlier message exists."
+                ),
+            }
+        )
