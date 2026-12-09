@@ -23,7 +23,7 @@ texts approved project links to an opt-in list. Runs on Fly.io.
 - [Texting and the opt-in list](#texting-and-the-opt-in-list)
 - [Read-only tools](#read-only-tools)
 - [Deploy (live on Fly.io)](#deploy-live-on-flyio)
-- [Agent Connect entrypoint](#agent-connect-entrypoint-alternate--included-not-deployed)
+- [Agent Connect entrypoint](#agent-connect-entrypoint-the-production-entrypoint)
 - [Twilio Voice AI Hackathon](#twilio-voice-ai-hackathon-track-1--voice-ai-agent)
 - [History](#history)
 - [Not yet done](#not-yet-done)
@@ -41,8 +41,8 @@ can be exercised end to end.
 git clone https://github.com/jeppersons/jessie-relay.git
 cd jessie-relay
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8911
-.venv/bin/python test_client.py   # simulated Twilio client: TEST PASSED
+PORT=8911 TWILIO_AUTH_TOKEN=test-socket-token-not-real .venv/bin/python tac_app.py
+.venv/bin/python test_tac_socket.py   # signed simulated Twilio client: SOCKET TEST PASSED
 ```
 
 Run the test suites (no network, no credentials):
@@ -52,7 +52,9 @@ python3 test_tools.py      # tool loop, site knowledge, dark-mode behavior
 python3 test_phonemsg.py   # message store + end-of-call sweep inputs
 python3 test_sweep.py      # the sweep itself
 python3 test_texting.py    # opt-in gate: stranger refusal, audit log
-python3 test_outbound.py   # allowlist, brief store, auth failures
+python3 test_outbound.py   # allowlist, brief store + CallSid bridge, auth failures
+python3 test_recall.py     # caller recall: the Stefan scenario, consent gate
+python3 test_tac_client.py # the TAC entrypoint end to end (signed, in-process)
 ```
 
 To run the real brain, set `OPENAI_API_KEY` to an Anthropic key,
@@ -94,10 +96,10 @@ step:
 Caller ⇄ Twilio number +1 (385) 381-6262
             │  voice webhook
             ▼
-   app.py  POST /voice ──► TwiML <Connect><ConversationRelay url="wss://<host>/ws">
+   tac_app.py (TAC)  POST /voice ──► TwiML <Connect><ConversationRelay url="wss://<host>/ws">
             │  Twilio opens the WebSocket
             ▼
-   app.py  WS /ws ── setup frame ──► brain.Session.setup
+   tac_app.py (TAC)  WS /ws ── setup frame ──► brain.Session.setup
             │                         (call SID, numbers, outbound brief,
             │                          + the opt-in gate: texting.check_optin
             │                          runs HERE, in code, on every call)
@@ -120,7 +122,8 @@ Caller ⇄ Twilio number +1 (385) 381-6262
 
 | File | Job |
 |---|---|
-| `app.py` | The FastAPI service: every HTTP/WS endpoint, the ConversationRelay TwiML, the token check shared by the protected endpoints, and the WebSocket loop (setup / prompt / interrupt / dtmf / error frames; error frames are logged, never swallowed). Runs the end-of-call sweep when a socket closes. |
+| `tac_app.py` | The production entrypoint, on Twilio Agent Connect (see "Agent Connect entrypoint"): TAC owns the transport (the /voice TwiML, the /ws socket, callbacks, Twilio signature validation); the adapter fronts the unmodified brain; the operational endpoints (/health, /messages, /optins, /call-me, /voice-outbound) live on the same FastAPI app with their token checks unchanged; and the CallSid brief bridge carries outbound briefs into brain sessions. Runs the end-of-call sweep when a call ends. |
+| `app.py` | The legacy entrypoint (Nov 30 – Dec 8, 2026): the hand-rolled ConversationRelay service. Kept in the repo for reference and rollback; NOT in the Docker image anymore. |
 | `brain.py` | The reply engine. Composes the system prompt from `TWIN_SOUL.md` + `TWIN_BRAIN.md`, plus code-computed fact lines (today's date; the opt-in verdict from setup). Runs the Anthropic tool-use loop and dispatches each tool; falls back to an OpenAI-compatible endpoint, or to a built-in demo brain when no key is set. Also does the extraction-only model pass the sweep can request. |
 | `tools.py` | The read-only tools: the Google lookups (`list_upcoming_events`, `search_gmail`) over the relay's own OAuth credentials — deliberately no send/create/delete tool exists. The relay's `GOOGLE_*` credentials landed Dec 4, 2026, so the tools are live (`GET /health` reports `tools: enabled`); if the credentials are ever removed they degrade gracefully to a "not connected yet" answer rather than crashing. Plus `search_project_site`, the site-knowledge tool that answers project and docket questions from the project's own public pages and the Legislative Briefing Dashboard; it needs no credentials. |
 | `texting.py` | The opt-in list and link texting. Owns the list (repo seed + live store), the deterministic `check_optin` gate, and `send_link_text` — the only path that can send a text, re-checking consent in code before any network call. See "Texting and the opt-in list" below and `OPTINS.md`. |
@@ -130,10 +133,11 @@ Caller ⇄ Twilio number +1 (385) 381-6262
 | `google_auth.py` | Steve's one-time helper that mints the relay's read-only Google credentials (run by Steve, on his computer, once). |
 
 Outbound calls traverse the same pipe in reverse: `POST /call-me`
-(token + allowlist checked in `app.py` / `outbound.py`) → Twilio
-places the call → Twilio fetches `/voice-outbound` → the parked
-brief rides into the session as a `<Parameter>` → the same `/ws` +
-brain loop runs the conversation.
+(token + allowlist checked in `tac_app.py` / `outbound.py`) →
+Twilio places the call → Twilio fetches `/voice-outbound` → the
+parked brief is consumed there and bridged into the session by
+CallSid (TAC never surfaces `<Parameter>`s — see "Agent Connect
+entrypoint") → the same `/ws` + brain loop runs the conversation.
 
 ## Fly.io interface
 
@@ -172,7 +176,12 @@ secrets, so they can change without a code deploy):
   tools").
 - `PHONE_MSG_TOKEN` — guards `/messages`, `/optins`, `/call-me`.
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` — arm outbound calling
-  and texting; unset = nothing can dial or text.
+  and texting; unset = nothing can dial or text. Under the TAC
+  entrypoint the auth token is also what Twilio signatures are
+  validated against, so it is load-bearing for inbound too.
+- `TWILIO_API_KEY`, `TWILIO_API_SECRET` — TACConfig's API key pair.
+  Relay-only mode makes no API calls with it; unset = dummy values
+  and calls still work (see "Agent Connect entrypoint").
 - `TWILIO_FROM_NUMBER`, `ALLOWED_CALL_NUMBERS` — outbound caller ID
   and the call allowlist.
 - `TTS_PROVIDER`, `TTS_VOICE` — the spoken voice (see "Spoken
@@ -197,7 +206,7 @@ secrets, so they can change without a code deploy):
 
 ## Spoken voice (TTS)
 
-The voice is deliberately **not** pinned in `fly.toml`: `app.py`
+The voice is deliberately **not** pinned in `fly.toml`: `tac_app.py`
 reads `TTS_PROVIDER` / `TTS_VOICE` from the environment at startup,
 and the production values are Fly secrets, so switching or reverting
 the voice needs no code or config change
@@ -234,7 +243,8 @@ The twin takes real, durable phone messages:
    callback number if offered, and the message as spoken.
 3. **End-of-call sweep (`sweep.py`):** the tool path alone is not
    trusted, so saving is also mechanical. When a call's WebSocket
-   closes, `app.py` runs a deterministic transcript scan; if the
+   closes, the end-of-call sweep runs a deterministic transcript
+   scan; if the
    caller left a confirmed message that was not already saved
    in-call, the sweep saves it (`source: "end-of-call-sweep"` on the
    record; in-call saves carry `source: "in-call-tool"`). Dedupe is
@@ -307,7 +317,7 @@ curl -s https://jessie-relay.fly.dev/messages -H "Authorization: Bearer $TOKEN"
 ## Outbound calls
 
 The twin can call OUT, not just answer (`outbound.py`, wired into
-`app.py`):
+`tac_app.py`):
 
 - `POST /call-me` — token-protected exactly like `/messages` (the
   `PHONE_MSG_TOKEN` secret, Bearer or `X-Relay-Token` header; no
@@ -329,18 +339,23 @@ The twin can call OUT, not just answer (`outbound.py`, wired into
   outbound calls. The brief can't ride the Twilio API call, so
   `/call-me` parks it in a short-lived in-memory store keyed by the
   callee number (one use, ~10-minute expiry); `/voice-outbound`
-  consumes it and passes it as a `<Parameter name="brief">` inside
-  `<ConversationRelay>`, which arrives in the WebSocket setup frame
-  under `customParameters`. `brain.py` stores it on the session and
-  folds it into the system prompt ("You placed this call yourself.
-  Purpose: …"), and the outbound greeting itself opens with the
-  purpose. (Implementation note: the form body is parsed by hand —
-  Starlette's form parser needs python-multipart, which is not in
-  requirements.txt.)
+  consumes it and bridges it to the brain session by CallSid:
+  under TAC the `<Parameter name="brief">` this used to ride in on
+  is never surfaced (relay-only sessions expose no
+  `customParameters`), so `/voice-outbound` re-parks the brief
+  keyed by the call's CallSid and the TAC adapter hands it to
+  `brain.Session.setup()` when the session is created — see
+  "Agent Connect entrypoint". `brain.py` stores it on the session
+  and folds it into the system prompt ("You placed this call
+  yourself. Purpose: …"), and the outbound greeting itself opens
+  with the purpose. (Implementation note: the form body is still
+  parsed by hand, as it always has been.)
 - Tests: `python3 test_outbound.py` — auth failure, allowlist
   rejection, missing-secrets 503, brief store set/consume/expiry,
-  and a simulated outbound setup frame reaching the brain. The
-  Twilio call is stubbed; no real call is ever placed in tests.
+  the CallSid bridge landing the brief on the adapter-built
+  session, and a simulated outbound setup frame reaching the
+  brain. The Twilio call is stubbed; no real call is ever placed
+  in tests.
 
 ### Live state (armed Dec 1, 2026)
 
@@ -526,12 +541,19 @@ Set as Fly secrets / env:
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` — arm outbound calling
   and texting (see "Outbound calls"); set in production (outbound
   live since Dec 1, 2026); unset = `/call-me` answers 503, nothing
-  dials or texts.
+  dials or texts. Under the TAC entrypoint the auth token also
+  validates Twilio's signatures — without it every Twilio request
+  is rejected and the entrypoint logs a loud boot warning.
+- `TWILIO_API_KEY`, `TWILIO_API_SECRET` — TACConfig's API key pair
+  (see "Agent Connect entrypoint"). Not yet provisioned: relay-only
+  mode makes no API calls with it, so the dummy fallback carries
+  production until the pair is set.
 - `MESSAGE_SINK_URL`, `MESSAGE_SINK_TOKEN` — optional forward of each
   saved phone message (not yet set; PythonAnywhere install pending).
 - `WELCOME_GREETING` — optional override
 
-Run command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
+Run command: `python3 tac_app.py` (the TAC entrypoint binds
+0.0.0.0:$PORT itself)
 
 ### Live wiring
 
@@ -540,64 +562,114 @@ Run command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
 - PythonAnywhere still runs SMS send/receive and the greeting+voicemail
   flow, which remains the fallback if the relay is unreachable.
 
-## Agent Connect entrypoint (alternate — included, not deployed)
+## Agent Connect entrypoint (the production entrypoint)
 
-**This entrypoint is what we tried for the SDK.** For the Twilio
-Voice AI Hackathon we built the same twin on Twilio's own Agent
-Connect SDK (`twilio-agent-connect`) instead of our hand-rolled
-ConversationRelay plumbing — implemented and spike-verified on
-Dec 8, 2026, and the entrypoint the caller-memory feature below
-was developed for. It is included in the repo for evaluation; the
-live phone line still runs `app.py`.
+**This service runs on Twilio's Agent Connect SDK.** `tac_app.py`
+is the production entrypoint — the Dockerfile's CMD — built on
+**Twilio Agent Connect** (`twilio-agent-connect[server]==2.7.0`,
+pinned in `requirements.txt`) in ConversationRelay-only mode. It
+was spike-verified on Dec 8, 2026 as an alternate entrypoint and
+promoted to production the same night, at Steve's direction: the
+point was never to prove the twin could work *without* the SDK —
+the SDK is what serves the calls.
 
-`tac_app.py` is a second, complete entrypoint for this service,
-built on **Twilio Agent Connect** (`twilio-agent-connect` v2.7.0,
-`[server]` extra) in ConversationRelay-only mode. TAC owns the
-transport — the TwiML webhook, the ConversationRelay WebSocket,
-callbacks, and call lifecycle — and validates Twilio's signature on
-every route. Everything that makes the twin *Jessie* stays ours and
-unchanged: `brain.py`, `tools.py`, `phonemsg.py`, `sweep.py`,
-`texting.py`, and the two prompt files. The adapter is a single
-message callback plus DTMF and teardown handlers (~190 lines).
+**What served before:** `app.py`, a hand-rolled ConversationRelay
+service (FastAPI plus a manual WebSocket loop) that carried the
+twin from Nov 30 to Dec 8, 2026. It is still in this repo for
+reference and rollback, but it is **not in the Docker image
+anymore**; rolling back means restoring it to the Dockerfile COPY
+list and CMD and redeploying.
 
-It was spike-verified on Dec 8, 2026 in local simulation only
-(`python3 test_tac_client.py`, `python3 test_tac_socket.py` — a
-signed in-process run and a real uvicorn boot over a real signed
-WebSocket; all five production test suites also pass against the
-same code). Known deltas from `app.py`, all documented in the
-module header: the opt-in gate runs at the first turn rather than
-on the setup frame (TAC creates its session lazily); the end frame
-is sent immediately after the goodbye text rather than after a
-speaking-pace pause (one live call needed to confirm she finishes
-the sentence); Twilio `error` frames are debug-skipped rather than
-logged-and-ended; and outbound calling is **not** ported — TAC's
-relay session does not surface the setup frame's custom parameters,
-so the `/call-me` brief cannot reach the brain under TAC yet.
+How the work splits under TAC:
 
-The caller-recall tool (see "Phone messages", step 5) needed **no
-adapter work at all**: it lives in the shared brain/tool layer
-(`phonemsg.py` + `texting.py`, dispatched by `brain.py`), so this
-entrypoint carries it identically — TAC hands `Session.setup()` the
-caller's number from its setup frame, and the recall lookup keys on
-exactly that. Both TAC tests still pass with the feature in. Like
-the entrypoint itself, the recall tool is **in the repo, not
-deployed**: the live line runs `app.py`, and recall reaches it only
-when Steve pulls this code and deploys — at which point it ships
-under `app.py`, not under TAC.
+- **TAC owns the transport** — the `/voice` TwiML webhook (the
+  path is unchanged, so the Twilio number's webhook configuration
+  never had to move), the `/ws` ConversationRelay socket, the
+  ConversationRelay action callback, and the call-event routes —
+  and it validates Twilio's signature on every one of its routes.
+  The hand-rolled `app.py` validated nothing.
+- **The brain stays ours, unmodified** — `brain.py`, `tools.py`,
+  `phonemsg.py`, `sweep.py`, `texting.py`, and the two prompt
+  files. The adapter is TAC's `on_message_ready` callback plus
+  DTMF and teardown handlers; it hands `brain.Session.setup()` the
+  same dict `app.py` handed it, so the opt-in gate, the tool loop
+  (including caller recall), message saving, the end-of-call
+  sweep, and the deterministic hang-up all behave identically.
+  Two inherited differences, both documented in `tac_app.py`:
+  the opt-in gate runs at the first turn rather than on the setup
+  frame (TAC creates its session lazily; nothing is said before
+  it either way, since the greeting is TwiML-side), and Twilio
+  `error` frames are debug-skipped by TAC's socket loop rather
+  than logged-and-ended as `app.py` did — a small diagnostic
+  visibility loss, accepted knowingly.
+- **Our operational endpoints live on the same FastAPI app**,
+  which TAC's server adopts: `/health`, `/messages`, `/optins`,
+  `/call-me`, `/voice-outbound`, with the same handlers and the
+  same `PHONE_MSG_TOKEN` checks `app.py` served. TAC's signature
+  validation covers TAC's routes only; these keep their token
+  auth, exactly as before.
 
-Run it locally (demo brain, dummy Twilio credentials — relay-only
-mode makes no Twilio API calls):
+**Outbound, and the brief bridge.** Outbound dialing never moved:
+`/call-me` still places the call through `outbound.py`'s Twilio
+REST call, pointed at `/voice-outbound` on this same service. The
+one real adaptation is the brief. Under `app.py` it rode into the
+session as a ConversationRelay `<Parameter>` (the setup frame's
+`customParameters`); TAC's relay-only session never surfaces
+custom parameters, so the brief takes a bridge instead:
+`/voice-outbound` consumes the parked brief from `outbound.py`
+exactly as before, then re-parks it keyed by the call's
+**CallSid** — which Twilio includes in the `/voice-outbound`
+request, and which is also the TAC conversation_id in relay-only
+mode. When the adapter creates the brain session for that
+CallSid, it hands the brief to `Session.setup()` in
+`customParameters`, so the brain's outbound framing, its
+system-prompt brief, and its opt-in gate on the dialed number are
+unchanged. `test_outbound.py` covers the bridge end to end.
+
+**Credentials.** TACConfig requires an account SID, an auth
+token, and an API key pair (`TWILIO_API_KEY` /
+`TWILIO_API_SECRET`). The auth token is load-bearing in a new
+way: TAC validates Twilio signatures with it, so the existing
+`TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` Fly secrets must be
+set or every Twilio request is rejected (the entrypoint logs a
+loud warning at boot in that case). The API key pair is
+shape-only in relay-only mode — TAC makes no Twilio API calls at
+startup — so unset values fall back to dummy values and calls
+still work; provision the real pair as Fly secrets when
+convenient. TAC's telemetry is **disabled**
+(`TAC_ANALYTICS_DISABLED=true`, set in the entrypoint) as a
+deliberate decision: by default TAC reports Segment usage events
+including the account SID, and we never opted into that.
+
+**Verification.** The full suite passes against this entrypoint:
+the existing suites, caller recall exercised *through* the TAC
+path (the Stefan scenario, `test_tac_client.py`), the outbound
+bridge (`test_outbound.py`), a signed in-process run and a real
+boot over a real signed WebSocket (`test_tac_client.py`,
+`test_tac_socket.py`), and an image simulation — only the
+Dockerfile-listed files in a clean directory, a fresh install
+from `requirements.txt`, then boot, `/health`, a signed TwiML
+request, and a signed WebSocket conversation ending in the
+farewell end frame.
+
+**The one remaining live check.** TAC sends the hang-up end
+frame immediately after the goodbye text; `app.py` waited at
+speaking pace (~1.5–8 s) so the goodbye line finished playing
+first. Whether ConversationRelay finishes speaking before
+honoring `end` can only be settled on a real call. This
+entrypoint goes live with Steve's next `flyctl deploy` (until
+that deploy lands, the phone line still runs the `app.py` build
+deployed earlier on Dec 8); the check after it is one call —
+say goodbye, and listen for whether the full goodbye line plays
+before the call drops.
+
+Run it locally (demo brain; the socket test's token must match
+the one the server booted with):
 
 ```
-pip install "twilio-agent-connect[server]"
-python3 tac_app.py   # serves on 127.0.0.1:8911
+PORT=8911 TWILIO_AUTH_TOKEN=test-socket-token-not-real python3 tac_app.py
+python3 test_tac_socket.py
 ```
-
-Adoption notes: TAC's config requires a Twilio API key/secret pair
-even in relay-only mode (provision as Fly secrets if adopted), and
-its telemetry is disabled in the adapter
-(`TAC_ANALYTICS_DISABLED`) pending a deliberate decision. Pin the
-SDK version — the API carries pre-3.0 churn markers.
 
 ## Twilio Voice AI Hackathon (Track 1 — Voice AI Agent)
 
@@ -680,11 +752,26 @@ the hackathon window:
   the number is opted in; otherwise it returns nothing, and the
   twin neither confirms nor denies that a message exists. It
   lives in the shared brain/tool layer, so both entrypoints carry
-  it unchanged (the TAC adapter needed no new code), and it ships
-  to the live line under `app.py` — **in the repo, not yet
-  deployed**: it goes live with Steve's next pull + deploy, after
-  which the Stefan test can be run against the real number. See
-  "Phone messages", step 5.
+  it unchanged (the TAC adapter needed no new code). It shipped to
+  the live line under `app.py` the same evening — Steve deployed
+  it and the Stefan test passed against the real number: Stefan
+  left a message, hung up, called back from the same number, and
+  she read it back. Under the TAC entrypoint the same tool runs
+  unchanged, exercised through the TAC path in
+  `test_tac_client.py`. See "Phone messages", step 5.
+
+- **Dec 8, 2026 (late) — Agent Connect is the production
+  entrypoint.** At Steve's direction the spike was promoted:
+  `tac_app.py` is now the Dockerfile's CMD, `app.py` leaves the
+  image (it stays in the repo as the legacy entrypoint),
+  `twilio-agent-connect[server]==2.7.0` is pinned in
+  requirements, the operational endpoints moved onto the TAC
+  server's app unchanged, and the outbound brief gap closed with
+  the CallSid bridge. Full suite + image simulation pass against
+  the shipped tree. It goes live with Steve's next pull +
+  `flyctl deploy` from his PC; until then the line runs the
+  `app.py` build from earlier in the evening. See "Agent Connect
+  entrypoint" below.
 
 ## History
 
@@ -699,25 +786,24 @@ the hackathon window:
 
 ## Not yet done
 
-- Caller recall is in the repo and fully tested (`test_recall.py`);
-  it goes live on the phone line with Steve's next pull + deploy
-  from his PC. Until then the live twin still cannot look up
-  earlier messages, and the Stefan test remains a local-suite pass,
-  not a live-line result.
+- The TAC entrypoint goes live with Steve's next pull +
+  `flyctl deploy` from his PC. One live check rides on that
+  deploy: the hang-up end-frame timing (see "Agent Connect
+  entrypoint") — say goodbye on a real call and confirm the full
+  goodbye line plays before the call drops.
+- `TWILIO_API_KEY` / `TWILIO_API_SECRET` Fly secrets are not yet
+  provisioned. Relay-only TAC makes no API calls with them (the
+  dummy fallback is carrying the config), so this is hygiene, not
+  a blocker.
 - PythonAnywhere message forwarder install (Steve-side; see "Phone
   messages") — until then the relay's own store + `GET /messages` is
   the one live read path for phone messages, and `MESSAGE_SINK_URL`
   stays unset.
-- Interrupt handling is pass-through (nothing queued to cancel) in v1.
-- Agent Connect adoption, if Steve elects it: the entrypoint is
-  included and spike-verified (see below), but two things remain
-  open before it could carry the live line — the outbound-call
-  brief has no path to the brain under TAC (its relay session does
-  not surface the setup frame's custom parameters), and the
-  hang-up end-frame timing needs one live test call (TAC sends the
-  end frame immediately after the goodbye text; production waits
-  for speaking pace). Post-hackathon, TAC is also the route to
-  unified voice + messaging channels and Conversation Memory.
+- Interrupt handling: under TAC an interrupt cancels the
+  in-flight turn (SDK behavior); the brain itself queues nothing.
+- Post-hackathon, TAC is also the route to unified voice +
+  messaging channels and Conversation Memory (the orchestrated
+  mode this entrypoint deliberately does not enable yet).
 
 ## License
 
