@@ -1,10 +1,16 @@
-"""SPIKE test 2 — same simulated ConversationRelay client, but over
-a REAL socket against tac_app.py booted standalone (uvicorn via
+"""Production-entrypoint socket test — same simulated
+ConversationRelay client as test_tac_client.py, but over a REAL
+socket against tac_app.py booted standalone (uvicorn via
 TACFastAPIServer.start), with the Twilio signature computed for the
-real ws://127.0.0.1:8911/ws URL. Proves the adapter works outside
-the in-process TestClient, through TAC's real signature dependency.
+real ws://127.0.0.1:8911/ws URL. Proves the production entrypoint
+works outside the in-process TestClient, through TAC's real
+signature dependency.
 
-Run the server first:
+Run the server first (the auth token below must match the
+TWILIO_AUTH_TOKEN the server boots with — a test value here; in
+production it is the Fly secret of the same name):
+  PORT=8911 TWILIO_AUTH_TOKEN=test-socket-token-not-real \
+  PUBLIC_HOST=127.0.0.1:8911 \
   PHONE_MSG_FILE=$PWD/phone-messages.jsonl OPTINS_FILE=$PWD/optins-live.jsonl \
     .venv/bin/python tac_app.py
 Then:  .venv/bin/python test_tac_socket.py
@@ -17,7 +23,7 @@ import sys
 import websockets
 from twilio.request_validator import RequestValidator
 
-TOKEN = "spike-dummy-auth-token"  # tac_app.py's default dummy value
+TOKEN = "test-socket-token-not-real"  # must match the server's TWILIO_AUTH_TOKEN
 URI = "ws://127.0.0.1:8911/ws"
 
 
@@ -30,8 +36,8 @@ async def main():
             json.dumps(
                 {
                     "type": "setup",
-                    "sessionId": "spike-socket-1",
-                    "callSid": "CAspike0000000000000000000000099",
+                    "sessionId": "tac-socket-1",
+                    "callSid": "CAsock00000000000000000000000099",
                     "from": "+18017079100",
                     "to": "+13853816262",
                     "direction": "inbound",

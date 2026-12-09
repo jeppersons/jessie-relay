@@ -1,24 +1,32 @@
-"""SPIKE test — drives tac_app (TAC relay-only mode + JessieBrain)
-with a simulated Twilio ConversationRelay client, in-process via
+"""Production-entrypoint test — drives tac_app (Twilio Agent
+Connect, relay-only mode, fronting the unmodified JessieBrain) with
+a simulated Twilio ConversationRelay client, in-process via
 Starlette's TestClient so the test can also inspect the adapter's
 brain sessions (the opt-in verdict is server-internal state).
 
-TACFastAPIServer enforces Twilio signature validation on every
-route, so the client signs exactly as Twilio would, using the
-spike's dummy auth token (twilio.request_validator.RequestValidator).
+TACFastAPIServer enforces Twilio signature validation on TAC's
+routes, so the client signs exactly as Twilio would, using the
+auth token tac_app was configured with (the dummy fallback when
+TWILIO_AUTH_TOKEN is unset — see tac_app.py).
 
 Verifies:
-  1. POST /twiml returns ConversationRelay TwiML carrying our
-     welcome greeting and the derived wss:// URL.
+  1. POST /voice returns TAC's ConversationRelay TwiML carrying our
+     welcome greeting, our TTS defaults, and the wss:// URL derived
+     from PUBLIC_HOST. An UNSIGNED /voice POST is rejected (403).
   2. Prompt round-trips return {"type": "text", ..., "last": true}.
-  3. The setup-time opt-in gate ran inside brain.Session.setup with
-     the caller's real number: Steve's number -> opted_in True, a
+  3. The opt-in gate ran inside brain.Session.setup with the
+     caller's real number: Steve's number -> opted_in True, a
      stranger's number -> opted_in False.
   4. A sign-off turn produces the goodbye text frame AND then a
      {"type": "end", "handoffData": ...} frame (the hang-up fix).
-  5. DTMF is delivered as a brain turn, as app.py handles it.
+  5. DTMF is delivered as a brain turn, as app.py handled it.
   6. On socket close, the end-of-call hooks fire and the sweep runs
      (brain session popped; sweep outcome printed).
+  7. Caller recall works THROUGH the TAC path: a message saved in
+     an earlier call from Steve's number is found by the
+     recall_caller_messages tool during a later TAC call from the
+     same number (the Stefan scenario, with the model stubbed the
+     way test_recall.py stubs it).
 
 Run:  .venv/bin/python test_tac_client.py
 """
@@ -31,6 +39,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault("PHONE_MSG_FILE", os.path.join(HERE, "phone-messages.jsonl"))
 os.environ.setdefault("OPTINS_FILE", os.path.join(HERE, "optins-live.jsonl"))
+os.environ["PUBLIC_HOST"] = "relay.example.test"
 os.environ.setdefault("TAC_ANALYTICS_DISABLED", "true")
 
 from twilio.request_validator import RequestValidator
@@ -71,7 +80,7 @@ def run_call(client, call_sid, from_number, script):
         ws.send_json(
             {
                 "type": "setup",
-                "sessionId": "spike-session-" + call_sid[-4:],
+                "sessionId": "tac-session-" + call_sid[-4:],
                 "callSid": call_sid,
                 "from": from_number,
                 "to": "+13853816262",
@@ -99,6 +108,7 @@ def run_call(client, call_sid, from_number, script):
                         "first reply introduces Jessie",
                         "Jessie" in frame.get("token", ""),
                     )
+                captured.setdefault("replies", []).append(frame.get("token", ""))
             elif kind == "capture_session":
                 captured["session"] = tac_app._brain_sessions.get(call_sid)
             elif kind == "dtmf":
@@ -129,36 +139,41 @@ def run_call(client, call_sid, from_number, script):
 def main():
     client = TestClient(tac_app.app)
 
-    # 1. TwiML
+    # 1. TwiML at /voice (the path the Twilio number already points at)
     form = {
         "From": "+18017079100",
         "To": "+13853816262",
-        "CallSid": "CAspike00000000000000000000000000",
+        "CallSid": "CAtac000000000000000000000000000",
         "AccountSid": tac_app.config.account_sid,
         "Direction": "inbound",
     }
     resp = client.post(
-        "/twiml",
+        "/voice",
         data=form,
-        headers={"X-Twilio-Signature": sign("http://testserver/twiml", form)},
+        headers={"X-Twilio-Signature": sign("http://testserver/voice", form)},
     )
     body = resp.text
-    check("POST /twiml -> 200", resp.status_code == 200, f"got {resp.status_code}")
+    check("POST /voice -> 200", resp.status_code == 200, f"got {resp.status_code}")
     check(
         "TwiML carries our welcome greeting",
         "Hi, this is Jessie, Steve's assistant. What's on your mind?" in body,
     )
     check(
         "TwiML carries derived wss URL + TTS defaults",
-        "wss://127.0.0.1:8911/ws" in body
+        "wss://relay.example.test/ws" in body
         and 'ttsProvider="Amazon"' in body
         and 'voice="Danielle-Neural"' in body,
         body.replace("\n", " ")[:220],
     )
+    bad = client.post("/voice", data=form)  # unsigned -> TAC rejects
+    check(
+        "unsigned POST /voice -> 403 (TAC signature validation is on)",
+        bad.status_code == 403,
+        f"got {bad.status_code}",
+    )
 
     # 2-4, 6. Steve's call: gate verdict opted_in, message prompt, hang-up.
-    steve_sid = "CAspike00000000000000000000000ste".replace("ste", "001")
-    steve_sid = "CAspike" + "0" * 21 + "0001"
+    steve_sid = "CAtac" + "0" * 24 + "001"
     captured = run_call(
         client,
         steve_sid,
@@ -198,7 +213,7 @@ def main():
     )
 
     # 3b, 5. Stranger's call: verdict opted_in False; DTMF works.
-    stranger_sid = "CAspike" + "0" * 21 + "0002"
+    stranger_sid = "CAtac" + "0" * 24 + "002"
     captured = run_call(
         client,
         stranger_sid,
@@ -225,11 +240,85 @@ def main():
         wait_until(lambda: stranger_sid not in tac_app._brain_sessions),
     )
 
+    # 7. Recall through the TAC path (the Stefan scenario).
+    class _PrevSession:
+        from_number = "+18017079100"
+        call_sid = "CAprev" + "0" * 24 + "001"
+
+    saved = json.loads(
+        phonemsg.execute_save(
+            _PrevSession(),
+            {
+                "caller_name": "Stefan",
+                "message": "Stefan here — the workshop package arrived, tell Steve it is on his desk.",
+                "callback_number": "801-707-9100",
+            },
+        )
+    )
+    check("seed message saved from an earlier call", saved.get("ok") is True)
+
+    jb = tac_app.brain
+    jb.api_key = "test-key-not-real"
+    jb.base_url = "https://api.anthropic.com/v1"
+    jb.model = "claude-haiku-4-5"
+    calls = {"n": 0}
+
+    def fake_call(messages, session=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {
+                "stop_reason": "tool_use",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_recall_tac",
+                        "name": "recall_caller_messages",
+                        "input": {},
+                    }
+                ],
+            }
+        result = json.loads(messages[-1]["content"][0]["content"])
+        assert result["opted_in"] is True
+        assert any(
+            "workshop package arrived" in m["message"]
+            for m in result["messages"]
+        ), result
+        return {
+            "stop_reason": "end_turn",
+            "content": [
+                {"type": "text", "text": "Yes — Steve got your message about the package."}
+            ],
+        }
+
+    jb._call_anthropic = fake_call
+    recall_sid = "CAtac" + "0" * 24 + "003"
+    try:
+        captured = run_call(
+            client,
+            recall_sid,
+            "+18017079100",
+            [("prompt", "I'm Stefan — did Steve get my message?")],
+        )
+    finally:
+        jb.api_key = ""
+        del jb._call_anthropic
+    replies = captured.get("replies", [])
+    check("recall tool loop made 2 model calls", calls["n"] == 2)
+    check(
+        "recall answer reached the caller through TAC",
+        bool(replies) and "got your message" in replies[0],
+        f"replies={replies!r}",
+    )
+    check(
+        "end-of-call hooks fired for the recall call too",
+        wait_until(lambda: recall_sid not in tac_app._brain_sessions),
+    )
+
     print()
     if FAILURES:
-        print("SPIKE TEST FAILED:", FAILURES)
+        print("PRODUCTION TAC TEST FAILED:", FAILURES)
         sys.exit(1)
-    print("SPIKE TEST PASSED: TAC relay-only + JessieBrain, all behaviors verified")
+    print("PRODUCTION TAC TEST PASSED: TAC relay-only + JessieBrain, all behaviors verified")
 
 
 if __name__ == "__main__":

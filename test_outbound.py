@@ -1,4 +1,4 @@
-"""Local tests for outbound calling (outbound.py + app.py + brain.py).
+"""Local tests for outbound calling (outbound.py + tac_app.py + brain.py).
 
 Run:  python3 test_outbound.py
 No network, no real credentials: the Twilio REST call is faked by
@@ -10,7 +10,10 @@ called directly with hand-built Starlette requests. Proves:
 3. /call-me answers 503 when the Twilio secrets are unset.
 4. /call-me success parks the brief and returns Twilio's SID/status.
 5. The brief store: set/consume is one-use, and stale briefs expire.
-6. /voice-outbound emits the brief as a <Parameter>, XML-escaped.
+6. /voice-outbound bridges the brief by CallSid (TAC's relay-only
+   session never surfaces <Parameter>s); the adapter-built session
+   for that CallSid carries the brief, the outbound framing, and
+   the opt-in verdict for the dialed number.
 7. A simulated outbound setup frame lands the brief on the brain
    session, in its system prompt, and in the demo brain's first reply.
 """
@@ -35,7 +38,7 @@ os.environ["PHONE_MSG_TOKEN"] = "test-token-placeholder"
 
 from starlette.requests import Request  # noqa: E402
 
-import app as app_mod  # noqa: E402
+import tac_app as app_mod  # noqa: E402
 import brain as brain_mod  # noqa: E402
 import outbound  # noqa: E402
 
@@ -137,8 +140,11 @@ check(
     and twilio_calls[0][1].endswith("/voice-outbound"),
 )
 
-# 6. /voice-outbound consumes the parked brief into the TwiML -------------
-form = urllib.parse.urlencode({"To": STEVE, "From": "+13853816262"}).encode()
+# 6. /voice-outbound bridges the parked brief by CallSid ------------------
+OUT_SID = "CAoutbound00000000000000000000001"
+form = urllib.parse.urlencode(
+    {"To": STEVE, "From": "+13853816262", "CallSid": OUT_SID}
+).encode()
 resp = asyncio.run(
     app_mod.voice_outbound(
         make_request(
@@ -149,27 +155,53 @@ resp = asyncio.run(
 )
 twiml = resp.body.decode()
 check(
-    "/voice-outbound carries the brief as a <Parameter>",
-    '<Parameter name="brief" value=' in twiml,
-)
-check(
-    "brief is XML-escaped in the TwiML (no raw < or bare &)",
-    "&lt;prep&gt;" in twiml and "&amp;" in twiml and "<prep>" not in twiml,
-)
-check(
     "outbound greeting says Jessie is calling about the brief",
     "calling about" in twiml,
 )
 check(
-    "brief store is one-use: second fetch gets no <Parameter>",
-    "<Parameter" not in asyncio.run(
-        app_mod.voice_outbound(
-            make_request(
-                body=form,
-                headers={"Content-Type": "application/x-www-form-urlencoded"},
-            )
+    "brief does NOT ride as a <Parameter> (TAC would never surface it)",
+    "<Parameter" not in twiml,
+)
+
+
+class _Ctx:
+    """Minimal stand-in for TAC's ConversationSession, carrying only
+    what tac_app._brain_session_for reads."""
+
+    def __init__(self, call_sid, address):
+        self.conversation_id = call_sid
+        self.call_sid = call_sid
+        self.author_info = type("AI", (), {"address": address})()
+
+
+bridged = app_mod._brain_session_for(_Ctx(OUT_SID, STEVE))
+check("bridged brief lands on the adapter-built session", bridged.brief == BRIEF)
+check(
+    "bridged brief is folded into the session system prompt",
+    BRIEF in app_mod.brain._system_prompt(bridged)
+    and "You placed this call yourself" in app_mod.brain._system_prompt(bridged),
+)
+check(
+    "outbound framing: from is Jessie, to is the callee",
+    bridged.from_number == "+13853816262" and bridged.to_number == STEVE,
+)
+check(
+    "opt-in gate ran on the dialed number (Steve -> opted in)",
+    (bridged.caller_optin or {}).get("opted_in") is True,
+)
+app_mod._brain_sessions.pop(OUT_SID, None)
+
+resp2 = asyncio.run(
+    app_mod.voice_outbound(
+        make_request(
+            body=form,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
-    ).body.decode(),
+    )
+)
+check(
+    "brief store is one-use: second fetch has no brief in the greeting",
+    "calling about" not in resp2.body.decode(),
 )
 
 # 5. Brief store expiry ----------------------------------------------------
@@ -214,7 +246,9 @@ plain = b.new_session()
 plain.setup({"type": "setup", "callSid": "CAx", "from": STRANGER, "to": "+13853816262"})
 check(
     "inbound setup (no customParameters) leaves the brief empty",
-    plain.brief == "" and b._system_prompt(plain) == brain_mod.SYSTEM_PROMPT,
+    plain.brief == ""
+    and b._system_prompt(plain).startswith(brain_mod.SYSTEM_PROMPT)
+    and "Today is " in b._system_prompt(plain),
 )
 
 print()
