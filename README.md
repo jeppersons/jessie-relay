@@ -542,6 +542,14 @@ Run command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
 
 ## Agent Connect entrypoint (alternate — included, not deployed)
 
+**This entrypoint is what we tried for the SDK.** For the Twilio
+Voice AI Hackathon we built the same twin on Twilio's own Agent
+Connect SDK (`twilio-agent-connect`) instead of our hand-rolled
+ConversationRelay plumbing — implemented and spike-verified on
+Dec 8, 2026, and the entrypoint the caller-memory feature below
+was developed for. It is included in the repo for evaluation; the
+live phone line still runs `app.py`.
+
 `tac_app.py` is a second, complete entrypoint for this service,
 built on **Twilio Agent Connect** (`twilio-agent-connect` v2.7.0,
 `[server]` extra) in ConversationRelay-only mode. TAC owns the
