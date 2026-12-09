@@ -1,3 +1,4 @@
 fastapi
 uvicorn[standard]
 websockets
+twilio-agent-connect[server]==2.7.0

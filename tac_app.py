@@ -1,40 +1,81 @@
-"""SPIKE — NOT production code. Do not deploy.
+"""Jessie ConversationRelay service — Twilio Agent Connect entrypoint.
 
-Can the Jessie phone twin run on Twilio Agent Connect (TAC) in
-ConversationRelay-only mode, with her existing brain (brain.py)
-unchanged? This module is the adapter under test:
+This is the production entrypoint (Dockerfile CMD). Since Dec 8,
+2026 the twin's calls are served by Twilio Agent Connect (TAC,
+twilio-agent-connect[server]==2.7.0) in ConversationRelay-only
+mode; before that, app.py served them with a hand-rolled
+ConversationRelay loop (app.py is still in the repo as the legacy
+entrypoint — it is NOT in the Docker image anymore; rolling back
+means restoring it to the Dockerfile COPY list and CMD).
 
-- TAC (no conversation_configuration_id => relay-only mode) owns the
-  transport: the /twiml webhook, the /ws ConversationRelay socket,
-  the action callback, and call-event routes (TACFastAPIServer).
+How the work splits:
+
+- TAC owns the transport: the /voice TwiML webhook, the /ws
+  ConversationRelay socket, the ConversationRelay action callback
+  and the call-event routes (TACFastAPIServer). TAC also validates
+  Twilio's signature on every one of its routes — the hand-rolled
+  app.py validated nothing.
 - JessieBrain owns everything she says and does: the system prompt
   (TWIN_SOUL.md + TWIN_BRAIN.md), the tools (tools.py), the mailbox
-  (phonemsg.py), and the deterministic opt-in gate, which still runs
-  inside brain.Session.setup — the adapter only has to hand setup()
-  the same dict app.py hands it today, built from the caller number
-  TAC puts on its ConversationSession (author_info.address).
-- The deterministic hang-up rides TAC's one native end-frame path:
-  when brain.reply sets session.end_call, the adapter sets
-  context.pending_handoff_data before returning the reply text, and
-  TAC's provider sends {"type": "end", "handoffData": ...} right
-  after the goodbye text frame — the same frame shape app.py sends.
-- The end-of-call sweep rides VoiceChannel.on_call_ended (fires on
-  every teardown in relay-only mode; TAC.on_conversation_ended fires
-  too, and the pop-guard below makes the sweep run exactly once).
+  (phonemsg.py, including caller recall), and the deterministic
+  opt-in gate, which still runs inside brain.Session.setup — the
+  adapter only has to hand setup() the same dict app.py handed it.
+- Our operational endpoints live on the same FastAPI app (TAC's
+  server adopts it): /health, /messages, /optins, /call-me,
+  /voice-outbound. They are the same handlers app.py served,
+  moved, with their PHONE_MSG_TOKEN checks unchanged. TAC's
+  signature validation applies to TAC's routes only; these keep
+  their own token auth, exactly as before.
 
-Dummy Twilio credentials are the defaults: in relay-only mode TAC
-makes no Twilio API calls at startup, so nothing here can reach
-Twilio. TAC analytics are disabled so the dummy account SID is
-never reported to Segment.
+The one real adaptation is OUTBOUND. app.py delivered the
+/call-me brief to the brain as a ConversationRelay <Parameter>:
+it arrived in the setup frame's customParameters. TAC's
+relay-only session never surfaces customParameters, so the brief
+takes a bridge instead: /voice-outbound still consumes the parked
+brief from outbound.py (keyed by callee number, one use), then
+re-parks it keyed by the call's CallSid — which Twilio includes
+in the /voice-outbound request and which is also the TAC
+conversation_id in relay-only mode. When TAC creates the session
+for that CallSid, the adapter picks the brief up and hands it to
+Session.setup in customParameters, exactly as the old setup frame
+did — so the brain's outbound framing, its system-prompt brief,
+and its opt-in gate on the dialed number all behave identically.
+Outbound dialing itself never moved: /call-me still places the
+call through outbound.py's Twilio REST call, pointed at
+/voice-outbound on this same service.
+
+Credentials: TACConfig wants an account SID, auth token, and an
+API key pair. The auth token is load-bearing — TAC validates
+Twilio signatures with it, so without the real TWILIO_AUTH_TOKEN
+secret every Twilio request is rejected. The API key pair
+(TWILIO_API_KEY / TWILIO_API_SECRET Fly secrets) is only required
+by TACConfig's shape: relay-only mode makes no Twilio API calls
+at startup, so unset values fall back to dummies (with a startup
+warning) and calls still work. TAC analytics are disabled
+(TAC_ANALYTICS_DISABLED) — the dummy account SID must never be
+reported to Segment, and we never opted into the telemetry.
 """
 
 import asyncio
 import json
 import os
+import time
+import urllib.parse
+from xml.sax.saxutils import quoteattr
 
+# Deliberate decision, not an inherited default (see module
+# docstring): TAC reports Segment usage events including the
+# account SID unless this is set.
 os.environ.setdefault("TAC_ANALYTICS_DISABLED", "true")
 
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+
 from brain import JessieBrain
+import outbound
+import tools as google_tools
+import phonemsg
+import texting
 import sweep
 
 from tac import TAC, TACConfig
@@ -44,21 +85,63 @@ from tac.models.voice import VoiceTwiMLOptionsConversationRelay
 from tac.server import TACFastAPIServer
 from tac.server.config import TACServerConfig
 
+PORT = int(os.environ.get("PORT", "8080"))
+# Public host Twilio reaches us at. fly.toml [env] sets PUBLIC_HOST
+# for production; TAC_PUBLIC_DOMAIN overrides it for TAC's derived
+# URLs; the local default keeps a laptop boot self-consistent.
+PUBLIC_HOST = os.environ.get("PUBLIC_HOST", "")
+PUBLIC_DOMAIN = (
+    os.environ.get("TAC_PUBLIC_DOMAIN", "") or PUBLIC_HOST or f"127.0.0.1:{PORT}"
+)
 WELCOME = os.environ.get(
     "WELCOME_GREETING",
     "Hi, this is Jessie, Steve's assistant. What's on your mind?",
 )
-# Same TTS defaults as app.py (production overrides are Fly secrets).
+# ConversationRelay TTS, configured at startup from the environment
+# — same contract as app.py: TTS_PROVIDER (default "Amazon") and
+# TTS_VOICE (default "Danielle-Neural"); production overrides are
+# Fly secrets, so the voice can change without a code change.
 TTS_PROVIDER = os.environ.get("TTS_PROVIDER", "Amazon")
 TTS_VOICE = os.environ.get("TTS_VOICE", "Danielle-Neural")
-TWIN_NUMBER = "+13853816262"
-PUBLIC_DOMAIN = os.environ.get("TAC_PUBLIC_DOMAIN", "127.0.0.1:8911")
+# Jessie's own Twilio number (also the From on outbound calls).
+TWIN_NUMBER = outbound.from_number()
+
+# Dummy fallbacks, used ONLY when the real env values are unset.
+# Relay-only TAC makes no Twilio API calls at startup, so dummies
+# cannot reach Twilio — but see the auth-token warning below.
+_DUMMY_SID = "ACdummy0000000000000000000000000000"
+_DUMMY_TOKEN = "dummy-auth-token-not-real"
+_DUMMY_KEY = "SKdummy0000000000000000000000000000"
+_DUMMY_SECRET = "dummy-api-secret-not-real"
+
+ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "") or _DUMMY_SID
+AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "") or _DUMMY_TOKEN
+API_KEY = os.environ.get("TWILIO_API_KEY", "") or _DUMMY_KEY
+API_SECRET = os.environ.get("TWILIO_API_SECRET", "") or _DUMMY_SECRET
+if AUTH_TOKEN == _DUMMY_TOKEN:
+    # TAC validates every Twilio webhook and the /ws upgrade
+    # against this token. With the dummy in place, ALL real Twilio
+    # traffic is rejected — the service is up but the phone line
+    # is dead. Shout about it in the boot log.
+    print(
+        "WARNING: TWILIO_AUTH_TOKEN is not set — TAC will reject "
+        "every Twilio request (signature validation). Inbound and "
+        "outbound calls cannot work until the secret exists.",
+        flush=True,
+    )
+if API_KEY == _DUMMY_KEY:
+    print(
+        "note: TWILIO_API_KEY / TWILIO_API_SECRET not set — running "
+        "with dummy values (fine in relay-only mode: TAC makes no "
+        "API calls at startup).",
+        flush=True,
+    )
 
 config = TACConfig(
-    account_sid=os.environ.get("TWILIO_ACCOUNT_SID", "ACspike00000000000000000000000000"),
-    auth_token=os.environ.get("TWILIO_AUTH_TOKEN", "spike-dummy-auth-token"),
-    api_key=os.environ.get("TWILIO_API_KEY", "SKspike00000000000000000000000000"),
-    api_secret=os.environ.get("TWILIO_API_SECRET", "spike-dummy-api-secret"),
+    account_sid=ACCOUNT_SID,
+    auth_token=AUTH_TOKEN,
+    api_key=API_KEY,
+    api_secret=API_SECRET,
     phone_number=TWIN_NUMBER,
     voice_public_domain=PUBLIC_DOMAIN,
     # conversation_configuration_id deliberately omitted:
@@ -66,10 +149,35 @@ config = TACConfig(
 )
 
 tac = TAC(config)
-assert not tac.is_orchestrator_enabled(), "spike must run relay-only"
+assert not tac.is_orchestrator_enabled(), "relay-only mode required"
 
 brain = JessieBrain()
 _brain_sessions = {}  # TAC conversation_id (== call SID, relay-only) -> brain.Session
+
+# -- the outbound brief bridge -------------------------------------------
+# call_sid -> (brief, parked-at monotonic timestamp). Written by
+# /voice-outbound, consumed once by _brain_session_for. Entries die
+# after outbound.BRIEF_TTL_SECONDS, same as the number-keyed store.
+_outbound_bridges = {}
+
+
+def _park_outbound(call_sid, brief):
+    if call_sid:
+        _outbound_bridges[call_sid] = ((brief or "").strip(), time.monotonic())
+
+
+def _take_outbound(call_sid):
+    """Pop the bridged brief for this call. Returns None when the
+    call is not one of ours (inbound), else the brief — possibly
+    empty (an outbound call placed without a brief is still an
+    outbound call, and the session must be framed as one)."""
+    entry = _outbound_bridges.pop(call_sid, None)
+    if entry is None:
+        return None
+    brief, parked_at = entry
+    if time.monotonic() - parked_at > outbound.BRIEF_TTL_SECONDS:
+        return ""
+    return brief
 
 
 def _brain_session_for(context):
@@ -78,22 +186,38 @@ def _brain_session_for(context):
     first prompt/DTMF — there is no setup-time hook in relay-only
     mode). Creating it runs brain.Session.setup, which is where the
     deterministic opt-in gate lives: the adapter's only job is to
-    pass setup() the same frame dict app.py passes today, with the
-    caller's number taken from context.author_info.address (TAC
-    populates it from the ConversationRelay setup frame's `from`).
+    pass setup() the same frame dict app.py passed.
+
+    Direction framing matches the raw ConversationRelay setup frame
+    app.py consumed: TAC's author_info.address is the CUSTOMER's
+    number (the caller on inbound; the dialed number on outbound —
+    TAC derives it from the setup frame's direction). For an
+    outbound call (a bridged brief exists for this CallSid) the
+    frame is from=TWIN_NUMBER, to=customer, with the brief in
+    customParameters; for inbound it is from=customer,
+    to=TWIN_NUMBER, no parameters.
     """
     bs = _brain_sessions.get(context.conversation_id)
     if bs is None:
         bs = brain.new_session()
-        caller = context.author_info.address if context.author_info else None
-        bs.setup(
-            {
-                "callSid": context.call_sid or context.conversation_id,
-                "from": caller,
+        customer = context.author_info.address if context.author_info else None
+        call_sid = context.call_sid or context.conversation_id
+        brief = _take_outbound(call_sid)
+        if brief is not None:
+            setup = {
+                "callSid": call_sid,
+                "from": TWIN_NUMBER,
+                "to": customer,
+                "customParameters": {"brief": brief},
+            }
+        else:
+            setup = {
+                "callSid": call_sid,
+                "from": customer,
                 "to": TWIN_NUMBER,
                 "customParameters": {},
             }
-        )
+        bs.setup(setup)
         _brain_sessions[context.conversation_id] = bs
     return bs
 
@@ -101,7 +225,7 @@ def _brain_session_for(context):
 async def _on_message_ready(message, context, memory):
     """One caller turn -> one JessieBrain reply. Returning the string
     makes TAC send {"type": "text", "token": reply, "last": true} —
-    the exact frame app.py sends by hand today."""
+    the exact frame app.py sent by hand."""
     bs = _brain_session_for(context)
     reply = await brain.reply(bs, message)
     if bs.end_call:
@@ -109,8 +233,12 @@ async def _on_message_ready(message, context, memory):
         # TAC sends session.pending_handoff_data as the WS "end"
         # message immediately after this reply is delivered — the
         # same {"type": "end", "handoffData": "<json string>"} shape
-        # app.py builds manually. Difference vs app.py: no
-        # speaking-pace delay before the end frame (see SPIKE-REPORT).
+        # app.py built manually. Difference vs app.py: no
+        # speaking-pace delay before the end frame. Whether
+        # ConversationRelay finishes speaking the goodbye before
+        # honoring "end" can only be settled by a live call — it is
+        # the one behavior this entrypoint still owes a real-phone
+        # verification (see README).
         context.pending_handoff_data = PendingHandoffData(
             handoffData=json.dumps(
                 {"reason": "caller_farewell", "callSid": bs.call_sid}
@@ -135,7 +263,7 @@ async def _on_dtmf(event):
 
 
 async def _sweep_once(context):
-    """End-of-call sweep, exactly as app.py's finally block runs it.
+    """End-of-call sweep, exactly as app.py's finally block ran it.
     Registered on BOTH teardown hooks TAC fires in relay-only mode;
     the pop makes whichever runs second a no-op."""
     bs = _brain_sessions.pop(context.conversation_id, None)
@@ -144,12 +272,242 @@ async def _sweep_once(context):
     try:
         outcome = await asyncio.to_thread(sweep.sweep_session, brain, bs)
         print(
-            f"tac spike end-of-call sweep call_sid={bs.call_sid} -> {outcome}",
+            f"tac end-of-call sweep call_sid={bs.call_sid} -> {outcome}",
             flush=True,
         )
     except Exception as exc:  # noqa: BLE001 - sweep must never break hang-up
-        print(f"tac spike end-of-call sweep failed: {exc}", flush=True)
+        print(f"tac end-of-call sweep failed: {exc}", flush=True)
 
+
+# -- our operational endpoints -------------------------------------------
+# The same handlers app.py served, on a FastAPI app TAC's server
+# adopts below. TAC registers its own routes (/voice, /ws,
+# /conversation-relay-callback, /twilio/call-events/*, /webhook)
+# onto this app; nothing here re-registers them.
+
+ops_app = FastAPI(title="jessie-relay")
+
+
+@ops_app.get("/health")
+def health():
+    return {
+        "ok": True,
+        "service": "jessie-relay",
+        "brain": "model" if brain.api_key else "demo",
+        "tools": google_tools.tools_status(),
+        "messages": "store-ready" if phonemsg.store_ready() else "store-unavailable",
+    }
+
+
+def _token_error(request: Request):
+    """Shared PHONE_MSG_TOKEN check for the protected endpoints
+    (/messages, /optins, /call-me). Returns a JSONResponse error,
+    or None when the caller presented the right token — as an
+    `Authorization: Bearer <token>` header or `X-Relay-Token`
+    header. The token is a Fly secret; the main Jessie holds the
+    only copy."""
+    expected = os.environ.get("PHONE_MSG_TOKEN", "")
+    if not expected:
+        return JSONResponse(
+            {"ok": False, "error": "endpoint not configured"},
+            status_code=503,
+        )
+    supplied = request.headers.get("x-relay-token", "")
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        supplied = auth[7:]
+    if supplied != expected:
+        return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+    return None
+
+
+@ops_app.get("/messages")
+def messages(request: Request, n: int = 20):
+    """Phone messages the twin has taken for Steve, newest first.
+    Protected by the PHONE_MSG_TOKEN secret."""
+    error = _token_error(request)
+    if error is not None:
+        return error
+    return {"ok": True, "messages": phonemsg.read_messages(limit=n)}
+
+
+@ops_app.get("/optins")
+def optins_list(request: Request):
+    """The live text opt-in list the twin checks before sending.
+    Token-protected like /messages."""
+    error = _token_error(request)
+    if error is not None:
+        return error
+    return {"ok": True, "optins": texting.list_optins()}
+
+
+@ops_app.post("/optins")
+async def optins_add(request: Request):
+    """Add one verified opt-in. Token-protected like /messages.
+
+    JSON body: {"name": "...", "number": "+1...", "source": "..."}.
+    Only the main Jessie calls this, after verifying a consent
+    email to jessie@muse.ai. No redeploy needed: the twin's next
+    check sees the new entry.
+    """
+    error = _token_error(request)
+    if error is not None:
+        return error
+    body = await request.json()
+    entry = texting.add_optin(
+        str(body.get("name", "")).strip(),
+        str(body.get("number", "")).strip(),
+        str(body.get("source", "")).strip(),
+    )
+    if entry is None:
+        return JSONResponse(
+            {"ok": False, "error": "name and number required"}, status_code=400
+        )
+    return {"ok": True, "optin": entry}
+
+
+def _relay_twiml(host, greeting):
+    """ConversationRelay TwiML for OUTBOUND calls, pointing at
+    TAC's /ws socket on this same service. Identical in shape to
+    what app.py emitted, minus the brief <Parameter>: TAC's
+    relay-only session would never surface it, so the brief rides
+    the CallSid bridge instead (see the module docstring). All
+    attribute values are XML-escaped via quoteattr."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<Response>\n"
+        "  <Connect>\n"
+        f"    <ConversationRelay url=\"wss://{host}/ws\" "
+        f"welcomeGreeting={quoteattr(greeting)} "
+        f'ttsProvider="{TTS_PROVIDER}" voice="{TTS_VOICE}">'
+        "\n"
+        "    </ConversationRelay>\n"
+        "  </Connect>\n"
+        "</Response>"
+    )
+
+
+@ops_app.post("/call-me")
+async def call_me(request: Request):
+    """Place an outbound call from Jessie's number.
+
+    Token-protected like /messages. JSON body:
+    {"to": "+1...", "brief": "why she's calling"} (brief optional).
+
+    Safety: only ALLOWED_CALL_NUMBERS (env; default Steve's mobile
+    only) may be dialed — anything else is a 403 before Twilio is
+    touched. Without TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN (Fly
+    secrets) the endpoint answers 503, so it is safe to deploy
+    before the secrets exist. The brief is parked in outbound.py's
+    store for /voice-outbound to consume when Twilio fetches it.
+    """
+    error = _token_error(request)
+    if error is not None:
+        return error
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 - a non-JSON body is a client error
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    to = outbound.normalize_number(str(body.get("to", "")))
+    brief = str(body.get("brief", "") or "").strip()
+    if not to:
+        return JSONResponse(
+            {"ok": False, "error": "missing 'to' number"}, status_code=400
+        )
+    if not outbound.is_allowed(to):
+        return JSONResponse(
+            {"ok": False, "error": "number not on the call allowlist"},
+            status_code=403,
+        )
+    if not outbound.configured():
+        return JSONResponse(
+            {"ok": False, "error": "twilio credentials not configured"},
+            status_code=503,
+        )
+    host = PUBLIC_HOST or request.url.hostname or ""
+    # Park the brief BEFORE placing the call: Twilio fetches the
+    # TwiML URL as the call connects, and it must find the brief.
+    outbound.store_brief(to, brief)
+    status, data = await asyncio.to_thread(
+        outbound.create_call, to, f"https://{host}/voice-outbound"
+    )
+    if status >= 400 or not data.get("sid"):
+        outbound.drop_brief(to)
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": data.get("message", "Twilio could not place the call"),
+                "twilio_status": status,
+            },
+            status_code=502,
+        )
+    return {
+        "ok": True,
+        "call_sid": data.get("sid"),
+        "status": data.get("status"),
+        "to": to,
+        "from": outbound.from_number(),
+    }
+
+
+@ops_app.api_route("/voice-outbound", methods=["GET", "POST"])
+async def voice_outbound(request: Request):
+    """ConversationRelay TwiML for OUTBOUND calls.
+
+    Twilio requests this URL (form fields on POST, query on GET)
+    when the placed call connects; the callee number is `To` and
+    the call's SID is `CallSid`. Consumes the brief /call-me parked
+    for that number and bridges it to the coming TAC session by
+    CallSid (see the module docstring). The greeting says she's the
+    one calling; with a brief, her first brain reply opens with the
+    purpose (see brain.Session.setup / JessieBrain._system_prompt).
+    """
+    host = PUBLIC_HOST or request.url.hostname or ""
+    params = dict(request.query_params)
+    if request.method == "POST":
+        # Parse the form body by hand: relying on Starlette's form
+        # parser is possible NOW (TAC's [server] extra brings
+        # python-multipart), but the hand parse is what production
+        # has always run — keep it rather than change two things at
+        # once. Twilio posts plain form-urlencoded.
+        try:
+            raw = (await request.body()).decode("utf-8", "replace")
+            for key, values in urllib.parse.parse_qs(raw).items():
+                if values:
+                    params[key] = values[0]
+        except Exception:  # noqa: BLE001 - body parse must not break the call
+            pass
+    brief = outbound.consume_brief(params.get("To", ""))
+    _park_outbound(params.get("CallSid", ""), brief)
+    greeting = "Hi, this is Jessie, Steve's assistant. I hope it's a good moment — I'm the one calling you this time."
+    if brief:
+        short = brief if len(brief) <= 120 else brief[:117].rstrip() + "…"
+        greeting = (
+            "Hi, this is Jessie, Steve's assistant — calling about "
+            + short
+        )
+    return Response(
+        content=_relay_twiml(host, greeting), media_type="text/xml"
+    )
+
+
+@ops_app.get("/")
+def root():
+    return JSONResponse(
+        {
+            "service": "jessie-relay",
+            "entrypoint": "tac",
+            "endpoints": [
+                "/health", "/voice", "/ws", "/messages", "/optins",
+                "/call-me", "/voice-outbound",
+            ],
+        }
+    )
+
+
+# -- TAC wiring ------------------------------------------------------------
 
 voice_channel = VoiceChannel(
     tac,
@@ -168,7 +526,10 @@ tac.on_conversation_ended(_sweep_once)
 server = TACFastAPIServer(
     tac=tac,
     voice_channel=voice_channel,
-    config=TACServerConfig(host="127.0.0.1", port=8911),
+    # twiml_path stays /voice so the Twilio number's existing
+    # webhook configuration does not have to move.
+    config=TACServerConfig(host="0.0.0.0", port=PORT, twiml_path="/voice"),
+    app=ops_app,
 )
 app = server.app
 
