@@ -28,7 +28,7 @@ ConversationRelay protocol (Twilio -> service, JSON text frames):
   {"type": "error", "description": "..."}
 Service -> Twilio:
   {"type": "text", "token": "...", "last": true}
-  {"type": "end", "handoffData": {...}}   (optional)
+  {"type": "end", "handoffData": {...}}   (sent when the caller signs off)
 """
 
 import asyncio
@@ -315,6 +315,34 @@ async def relay(websocket: WebSocket):
                     await websocket.send_text(
                         json.dumps({"type": "text", "token": reply, "last": True})
                     )
+                    if getattr(session, "end_call", False):
+                        # Caller signed off (brain set end_call
+                        # deterministically in brain.reply). Give the
+                        # goodbye line time to play out — roughly
+                        # speaking pace, floored and capped — then end
+                        # the session. Until Dec 8, 2026 this frame
+                        # was never sent: Jessie said goodbye and the
+                        # line stayed open until the caller hung up.
+                        await asyncio.sleep(min(1.5 + len(reply) / 14.0, 8.0))
+                        await websocket.send_text(
+                            json.dumps(
+                                {
+                                    "type": "end",
+                                    "handoffData": json.dumps(
+                                        {
+                                            "reason": "caller_farewell",
+                                            "callSid": session.call_sid,
+                                        }
+                                    ),
+                                }
+                            )
+                        )
+                        print(
+                            "relay end frame sent "
+                            f"call_sid={session.call_sid} (caller farewell)",
+                            flush=True,
+                        )
+                        break
             elif kind == "interrupt":
                 # Caller barged in; nothing queued in this simple relay.
                 continue

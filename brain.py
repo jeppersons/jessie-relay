@@ -23,6 +23,7 @@ Interface: new_session() -> Session, reply(session, caller_text) -> str
 
 import json
 import os
+import re
 import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -61,6 +62,55 @@ ANTHROPIC_VERSION = "2023-06-01"
 MAX_TOOL_ROUNDS = 3
 
 DENVER = ZoneInfo("America/Denver")
+
+# Deterministic hang-up (Dec 8, 2026). When the caller's utterance
+# IS a sign-off, JessieBrain.reply sets session.end_call and app.py
+# closes the ConversationRelay session with a {"type": "end"} frame
+# once her goodbye line has played. Until now she only SAID goodbye
+# (the demo brain even has a goodbye branch) but the end frame was
+# never sent, so the line stayed open until the caller hung up on
+# their own side — Steve, Dec 8: "she says goodbye but she doesn't
+# hang up." Like the opt-in gate, the verdict is computed in code,
+# never left to the model remembering to end the call.
+_FAREWELL_EXACT = {
+    "bye", "goodbye", "bye bye", "thanks bye", "thank you bye",
+    "ok bye", "okay bye", "ok goodbye", "okay goodbye",
+    "thats all", "that is all", "thats all thanks",
+    "thank you thats all", "thanks thats all",
+    "nothing else", "no thats all", "no that is all",
+    "thatll be all", "that will be all",
+    "hang up", "you can hang up", "please hang up",
+    "got to go", "gotta go", "i got to go", "i gotta go",
+    "i have to go", "talk later", "talk to you later",
+    "see you later", "see you",
+}
+
+
+def _norm_utterance(text):
+    """Lowercase, punctuation-light, whitespace-collapsed form
+    (sweep.py's normalization, plus one fix: apostrophes are
+    DELETED, not spaced — 'that's' must normalize to 'thats',
+    matching the apostrophe-free _FAREWELL_EXACT set, or no
+    contraction would ever match)."""
+    t = (text or "").lower().replace("'", "").replace("\u2019", "")
+    t = re.sub(r"[^a-z0-9 ]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _is_farewell(text):
+    """True when the caller's utterance IS a sign-off, not merely
+    contains one: an exact closing phrase, or a short utterance
+    (five words or fewer) ending in one ('... thanks bye'). Long
+    utterances never count — 'that's all I need, and also...' is
+    the caller still talking, not hanging up."""
+    t = _norm_utterance(text)
+    if not t:
+        return False
+    if t in _FAREWELL_EXACT:
+        return True
+    if len(t.split()) <= 5:
+        return any(t.endswith(" " + phrase) for phrase in _FAREWELL_EXACT)
+    return False
 
 
 def _format_time(dt):
@@ -102,6 +152,11 @@ class Session:
         # reads this to dedupe: it never saves a second copy of a
         # message the tool already stored.
         self.saved_messages = []  # [{"caller_name": str, "message": str}]
+        # Set by JessieBrain.reply when the caller signs off (see
+        # _is_farewell). app.py reads it after sending her reply and
+        # ends the ConversationRelay session, so she hangs up herself
+        # instead of leaving the caller to do it.
+        self.end_call = False
 
     def setup(self, msg):
         self.call_sid = msg.get("callSid")
@@ -156,6 +211,10 @@ class JessieBrain:
             text = self._model_reply(session)
         else:
             text = self._demo_reply(session, caller_text)
+        if _is_farewell(caller_text):
+            # The caller signed off: app.py ends the session once
+            # this reply has played (the end frame in app.py's /ws).
+            session.end_call = True
         session.history.append({"role": "assistant", "content": text})
         return text
 
