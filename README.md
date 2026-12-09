@@ -1,10 +1,65 @@
 # jessie-relay — ConversationRelay service for Jessie's Twilio line
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
+
 Live two-way voice for +1 (385) 381-6262: Twilio ConversationRelay
 fronts a Claude-powered assistant ("the twin") who answers calls,
 reads Steve's calendar and mail through read-only tools, takes
 durable phone messages, places allowlisted outbound calls, and
 texts approved project links to an opt-in list. Runs on Fly.io.
+
+**Call her:** +1 (385) 381-6262 — a real, public number, live now.
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Run it yourself](#run-it-yourself)
+- [Architecture](#architecture)
+- [Fly.io interface](#flyio-interface)
+- [Spoken voice (TTS)](#spoken-voice-tts)
+- [Phone messages](#phone-messages--the-twins-mailbox)
+- [Outbound calls](#outbound-calls)
+- [Texting and the opt-in list](#texting-and-the-opt-in-list)
+- [Read-only tools](#read-only-tools)
+- [Deploy (live on Fly.io)](#deploy-live-on-flyio)
+- [Twilio Voice AI Hackathon](#twilio-voice-ai-hackathon-track-1--voice-ai-agent)
+- [History](#history)
+- [Not yet done](#not-yet-done)
+- [License](#license)
+
+## Run it yourself
+
+Prerequisites: Python 3.12. For the full live build you also need a
+Twilio number with ConversationRelay and an Anthropic API key — but
+neither is required to run the service: with no key set it boots
+into a built-in **demo brain**, so the whole ConversationRelay pipe
+can be exercised end to end.
+
+```
+git clone https://github.com/jeppersons/jessie-relay.git
+cd jessie-relay
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8911
+.venv/bin/python test_client.py   # simulated Twilio client: TEST PASSED
+```
+
+Run the test suites (no network, no credentials):
+
+```
+python3 test_tools.py      # tool loop, site knowledge, dark-mode behavior
+python3 test_phonemsg.py   # message store + end-of-call sweep inputs
+python3 test_sweep.py      # the sweep itself
+python3 test_texting.py    # opt-in gate: stranger refusal, audit log
+python3 test_outbound.py   # allowlist, brief store, auth failures
+```
+
+To run the real brain, set `OPENAI_API_KEY` to an Anthropic key,
+`OPENAI_BASE_URL` to `https://api.anthropic.com/v1`, and
+`OPENAI_MODEL` to `claude-haiku-4-5` (see
+[Configuration](#configuration-names-only--values-are-never-written-down)).
+Production deployment is on Fly.io — see
+[Deploy](#deploy-live-on-flyio).
 
 ## What it does
 
@@ -66,7 +121,7 @@ Caller ⇄ Twilio number +1 (385) 381-6262
 |---|---|
 | `app.py` | The FastAPI service: every HTTP/WS endpoint, the ConversationRelay TwiML, the token check shared by the protected endpoints, and the WebSocket loop (setup / prompt / interrupt / dtmf / error frames; error frames are logged, never swallowed). Runs the end-of-call sweep when a socket closes. |
 | `brain.py` | The reply engine. Composes the system prompt from `TWIN_SOUL.md` + `TWIN_BRAIN.md`, plus code-computed fact lines (today's date; the opt-in verdict from setup). Runs the Anthropic tool-use loop and dispatches each tool; falls back to an OpenAI-compatible endpoint, or to a built-in demo brain when no key is set. Also does the extraction-only model pass the sweep can request. |
-| `tools.py` | The read-only tools: the Google lookups (`list_upcoming_events`, `search_gmail`) over the relay's own OAuth credentials — deliberately no send/create/delete tool exists, and they stay dark (graceful "not connected yet") until the `GOOGLE_*` secrets land — plus `search_project_site`, the site-knowledge tool that answers project and docket questions from the project's own public pages and the Legislative Briefing Dashboard; it needs no credentials, so it works even while the Google tools are dark. |
+| `tools.py` | The read-only tools: the Google lookups (`list_upcoming_events`, `search_gmail`) over the relay's own OAuth credentials — deliberately no send/create/delete tool exists. The relay's `GOOGLE_*` credentials landed Dec 4, 2026, so the tools are live (`GET /health` reports `tools: enabled`); if the credentials are ever removed they degrade gracefully to a "not connected yet" answer rather than crashing. Plus `search_project_site`, the site-knowledge tool that answers project and docket questions from the project's own public pages and the Legislative Briefing Dashboard; it needs no credentials. |
 | `texting.py` | The opt-in list and link texting. Owns the list (repo seed + live store), the deterministic `check_optin` gate, and `send_link_text` — the only path that can send a text, re-checking consent in code before any network call. See "Texting and the opt-in list" below and `OPTINS.md`. |
 | `phonemsg.py` | The twin's mailbox: persists a confirmed phone message (JSONL on the Fly volume), reads the store back for `GET /messages`, and optionally forwards each save to the message sink. |
 | `sweep.py` | The end-of-call safety net: when a call's WebSocket closes, mechanically scans the transcript and saves a confirmed message the in-call tool never stored. Saving is the sweep's decision, never the model's. |
@@ -141,26 +196,24 @@ secrets, so they can change without a code deploy):
 
 ## Spoken voice (TTS)
 
-Configured in `fly.toml` `[env]` (survives deploys; `app.py` reads
-`TTS_PROVIDER` / `TTS_VOICE`):
+The voice is deliberately **not** pinned in `fly.toml`: `app.py`
+reads `TTS_PROVIDER` / `TTS_VOICE` from the environment at startup,
+and the production values are Fly secrets, so switching or reverting
+the voice needs no code or config change
+(`flyctl secrets set TTS_PROVIDER=... TTS_VOICE=...`).
 
-- **Current:** `TTS_PROVIDER=ElevenLabs`,
-  `TTS_VOICE=XnHmz6eOCiUa75F6ptsE-v4` — Jessie's ElevenLabs voice (the
-  `-v4` model suffix is part of the voice value, per Twilio's
-  ConversationRelay voice-configuration docs).
-- **Fallback (one line):** `TTS_PROVIDER=Amazon`,
-  `TTS_VOICE=Danielle-Neural` — Amazon Polly, the voice the line
-  launched with.
+- **Current (live, verified Dec 8, 2026):** `TTS_PROVIDER=ElevenLabs`,
+  `TTS_VOICE=l4Coq6695JDX9xtLqXDE` — the ElevenLabs voice "Laura."
+- **Fallback:** unset the two secrets and the code defaults to
+  Amazon Polly `Danielle-Neural` — the voice the line launched with.
 
-Known limit: Twilio ConversationRelay only actually speaks with
-ElevenLabs once **Steve registers his ElevenLabs API key on the Twilio
-side** (Twilio Console → voice/TTS settings). Until that Steve step is
-done, the Fly-side config above is in place but Twilio cannot use the
-ElevenLabs voice yet.
+Retired: a custom ElevenLabs clone of Jessie's voice was tried on
+Dec 5, 2026 and failed on Twilio's side (error 64112 — Twilio's
+built-in ElevenLabs integration cannot reach voices private to the
+account), so the line rolled back to Laura, where it stays.
 
-Verify after any deploy: `POST https://jessie-relay.fly.dev/voice` —
-the returned TwiML should carry `ttsProvider="ElevenLabs"` and
-`voice="XnHmz6eOCiUa75F6ptsE-v4"`.
+Verify any time: `POST https://jessie-relay.fly.dev/voice` — the
+returned TwiML carries the live `ttsProvider` and `voice` values.
 
 ## Phone messages — the twin's mailbox
 
@@ -263,25 +316,18 @@ The twin can call OUT, not just answer (`outbound.py`, wired into
   and a simulated outbound setup frame reaching the brain. The
   Twilio call is stubbed; no real call is ever placed in tests.
 
-### Arming it (the one remaining Steve step)
+### Live state (armed Dec 1, 2026)
 
-**Deploying this code is safe right now**: without the Twilio
-secrets, `/call-me` answers 503 ("twilio credentials not
-configured") and nothing can dial. Live dialing starts only when
-these Fly secrets are set:
+Outbound calling is **live**: the `TWILIO_ACCOUNT_SID` /
+`TWILIO_AUTH_TOKEN` Fly secrets are set, and the twin has placed
+real calls since Dec 1, 2026. The allowlist still holds exactly
+one number — Steve's mobile — so she can only ever call him.
 
-- `TWILIO_ACCOUNT_SID` — the account SID (a public identifier).
-- `TWILIO_AUTH_TOKEN` — the secret. Steve holds the value; it must
-  be pasted transiently by him (or set by him) — never read it out
-  of any file, vault, or PythonAnywhere, and never commit it.
-- Optional: `TWILIO_FROM_NUMBER`, `ALLOWED_CALL_NUMBERS`.
-
-```
-~/.fly/bin/flyctl secrets set TWILIO_ACCOUNT_SID=<sid> TWILIO_AUTH_TOKEN=<token> -a jessie-relay
-```
-
-Then deploy as usual (push to GitHub `main`, flyctl deploy from
-this directory) and place a test call to Steve's phone.
+The safety shape is unchanged: deploy this code *without* the
+Twilio secrets and `/call-me` answers 503 ("twilio credentials not
+configured") and nothing can dial. The secrets are the arming
+switch, and they live only in Fly's secret store — never in this
+repo, a file, or chat.
 
 ## Texting and the opt-in list
 
@@ -369,16 +415,18 @@ The relay runs on Fly, outside Muse's connectors, so it needs its
 - `GOOGLE_CLIENT_SECRET`
 - `GOOGLE_REFRESH_TOKEN`
 
-Until all three are set, the tools stay dark: tool calls return a
-graceful "not connected yet" result, Jessie says so on the call and
-offers to take a message, and `GET /health` reports
-`tools: dark-pending-auth`. Nothing crashes.
+Until all three are set, the tools stay dark by design: tool calls
+return a graceful "not connected yet" result, Jessie says so on the
+call and offers to take a message, and `GET /health` reports
+`tools: dark-pending-auth`. Nothing crashes. That dark state is the
+fresh-clone behavior a new implementer sees; production is lit (see
+below).
 
-### The one step only Steve can do (lighting the tools up)
+### How the tools were lit (Steve's one-time step — done Dec 4, 2026)
 
-Steve runs the one-time authorization helper **once, on his own
-computer, signing in himself** — nobody else can do this step, and
-nobody should ever ask him for his Google password or a sign-in code:
+Only Steve could do this step, because it is his Google account and
+his sign-in — nobody should ever ask him for his password or a
+sign-in code. He ran it once, on his own computer:
 
 1. In Google Cloud (one-time, ~5 minutes): create a project, enable
    the **Google Calendar API** and the **Gmail API**, then create an
@@ -390,7 +438,8 @@ nobody should ever ask him for his Google password or a sign-in code:
    `flyctl secrets set GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... GOOGLE_REFRESH_TOKEN=... -a jessie-relay`
 4. After the app restarts, `GET /health` reports `tools: enabled`.
 
-The refresh token is shown only in Steve's terminal during step 2.
+Steve completed this on Dec 4, 2026; the tools have been live since.
+The refresh token was shown only in Steve's terminal during step 2.
 Never paste it into chat, email, or any committed file.
 
 ### NotebookLM — no integration, on purpose
@@ -414,11 +463,9 @@ demo brain's notebook/calendar fallbacks.
 
 ## Local test
 
-```
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8911
-.venv/bin/python test_client.py   # simulated Twilio client: TEST PASSED
-```
+See [Run it yourself](#run-it-yourself) — the quickstart boots the
+service locally (demo brain, no credentials needed) and runs the
+simulated Twilio client against it.
 
 ## Deploy (live on Fly.io)
 
@@ -451,7 +498,9 @@ Set as Fly secrets / env:
   the relay's own read-only Google credentials (see "Read-only tools").
 - `PHONE_MSG_TOKEN` — protects `GET /messages` (see "Phone messages").
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` — arm outbound calling
-  (see "Outbound calls"); unset = `/call-me` answers 503, nothing dials.
+  and texting (see "Outbound calls"); set in production (outbound
+  live since Dec 1, 2026); unset = `/call-me` answers 503, nothing
+  dials or texts.
 - `MESSAGE_SINK_URL`, `MESSAGE_SINK_TOKEN` — optional forward of each
   saved phone message (not yet set; PythonAnywhere install pending).
 - `WELCOME_GREETING` — optional override
@@ -513,6 +562,15 @@ the hackathon window:
   the Legislators Briefing Book, The Debates, and the Legislative
   Briefing Dashboard (cached, excerpts only, answer-from-the-page
   grounding). See "Site knowledge" under Read-only tools.
+- **Dec 8, 2026 — she can hang up now.** Callers reported that
+  Jessie said goodbye but never ended the call. The sign-off is now
+  deterministic: when a caller's utterance *is* a sign-off, the
+  brain flags the session and `app.py` sends ConversationRelay's
+  `{"type": "end"}` frame once her goodbye line has played — tested
+  against the full suite, including the false-positive case (a long
+  sentence that merely contains "that's all" does not end the call).
+  In the code now; live on the line with the next deploy from
+  Steve's PC.
 
 ## History
 
@@ -527,12 +585,19 @@ the hackathon window:
 
 ## Not yet done
 
-- Outbound calling is built and tested but NOT armed or deployed:
-  it needs the `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` Fly
-  secrets (Steve's one step, see "Outbound calls") plus a deploy.
-- Google OAuth consent (Steve's one step, above) — until then the
-  calendar/Gmail tools stay dark by design.
+- The Dec 8 hang-up fix is in the code and tested; it goes live on
+  the phone line with the next `flyctl deploy` from Steve's PC.
 - PythonAnywhere message forwarder install (Steve-side; see "Phone
   messages") — until then the relay's own store + `GET /messages` is
-  the one live read path for phone messages.
+  the one live read path for phone messages, and `MESSAGE_SINK_URL`
+  stays unset.
 - Interrupt handling is pass-through (nothing queued to cancel) in v1.
+- Roadmap, post-hackathon: evaluate migrating the relay onto Twilio
+  Agent Connect for unified voice + messaging channels and
+  Conversation Memory. The current ConversationRelay build is the
+  contest entry; Agent Connect is the production direction, not a
+  mid-contest rebuild.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Copyright Steve Jepperson.
