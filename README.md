@@ -23,6 +23,7 @@ texts approved project links to an opt-in list. Runs on Fly.io.
 - [Texting and the opt-in list](#texting-and-the-opt-in-list)
 - [Read-only tools](#read-only-tools)
 - [Deploy (live on Fly.io)](#deploy-live-on-flyio)
+- [Agent Connect entrypoint](#agent-connect-entrypoint-alternate--included-not-deployed)
 - [Twilio Voice AI Hackathon](#twilio-voice-ai-hackathon-track-1--voice-ai-agent)
 - [History](#history)
 - [Not yet done](#not-yet-done)
@@ -514,6 +515,46 @@ Run command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
 - PythonAnywhere still runs SMS send/receive and the greeting+voicemail
   flow, which remains the fallback if the relay is unreachable.
 
+## Agent Connect entrypoint (alternate — included, not deployed)
+
+`tac_app.py` is a second, complete entrypoint for this service,
+built on **Twilio Agent Connect** (`twilio-agent-connect` v2.7.0,
+`[server]` extra) in ConversationRelay-only mode. TAC owns the
+transport — the TwiML webhook, the ConversationRelay WebSocket,
+callbacks, and call lifecycle — and validates Twilio's signature on
+every route. Everything that makes the twin *Jessie* stays ours and
+unchanged: `brain.py`, `tools.py`, `phonemsg.py`, `sweep.py`,
+`texting.py`, and the two prompt files. The adapter is a single
+message callback plus DTMF and teardown handlers (~190 lines).
+
+It was spike-verified on Dec 8, 2026 in local simulation only
+(`python3 test_tac_client.py`, `python3 test_tac_socket.py` — a
+signed in-process run and a real uvicorn boot over a real signed
+WebSocket; all five production test suites also pass against the
+same code). Known deltas from `app.py`, all documented in the
+module header: the opt-in gate runs at the first turn rather than
+on the setup frame (TAC creates its session lazily); the end frame
+is sent immediately after the goodbye text rather than after a
+speaking-pace pause (one live call needed to confirm she finishes
+the sentence); Twilio `error` frames are debug-skipped rather than
+logged-and-ended; and outbound calling is **not** ported — TAC's
+relay session does not surface the setup frame's custom parameters,
+so the `/call-me` brief cannot reach the brain under TAC yet.
+
+Run it locally (demo brain, dummy Twilio credentials — relay-only
+mode makes no Twilio API calls):
+
+```
+pip install "twilio-agent-connect[server]"
+python3 tac_app.py   # serves on 127.0.0.1:8911
+```
+
+Adoption notes: TAC's config requires a Twilio API key/secret pair
+even in relay-only mode (provision as Fly secrets if adopted), and
+its telemetry is disabled in the adapter
+(`TAC_ANALYTICS_DISABLED`) pending a deliberate decision. Pin the
+SDK version — the API carries pre-3.0 churn markers.
+
 ## Twilio Voice AI Hackathon (Track 1 — Voice AI Agent)
 
 This service is Steve's entry in the **Twilio Voice AI Hackathon**
@@ -571,6 +612,16 @@ the hackathon window:
   sentence that merely contains "that's all" does not end the call).
   In the code now; live on the line with the next deploy from
   Steve's PC.
+- **Dec 8, 2026 — Agent Connect entrypoint, spike-verified and
+  included.** `tac_app.py` fronts the *unmodified* brain with
+  Twilio Agent Connect (v2.7.0) in ConversationRelay-only mode: a
+  ~190-line adapter on TAC's message callback. Every production
+  behavior was reproduced in local simulation — greeting, the
+  opt-in gate (at the first turn; TAC has no setup hook), tools,
+  message saving, the hang-up end frame, and the end-of-call sweep —
+  and TAC adds Twilio signature validation on every route, which
+  the hand-rolled `app.py` lacks. It is **not deployed**: the live
+  line runs `app.py`. See "Agent Connect entrypoint" below.
 
 ## History
 
@@ -592,11 +643,15 @@ the hackathon window:
   the one live read path for phone messages, and `MESSAGE_SINK_URL`
   stays unset.
 - Interrupt handling is pass-through (nothing queued to cancel) in v1.
-- Roadmap, post-hackathon: evaluate migrating the relay onto Twilio
-  Agent Connect for unified voice + messaging channels and
-  Conversation Memory. The current ConversationRelay build is the
-  contest entry; Agent Connect is the production direction, not a
-  mid-contest rebuild.
+- Agent Connect adoption, if Steve elects it: the entrypoint is
+  included and spike-verified (see below), but two things remain
+  open before it could carry the live line — the outbound-call
+  brief has no path to the brain under TAC (its relay session does
+  not surface the setup frame's custom parameters), and the
+  hang-up end-frame timing needs one live test call (TAC sends the
+  end frame immediately after the goodbye text; production waits
+  for speaking pace). Post-hackathon, TAC is also the route to
+  unified voice + messaging channels and Conversation Memory.
 
 ## License
 
