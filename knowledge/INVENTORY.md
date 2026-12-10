@@ -1,9 +1,24 @@
 # Notebook corpus inventory — what the twin can read, and what is missing
 
 Written Dec 9, 2026, with Phase 1 of the notebook_query tool
-(see ../NOTEBOOK_TOOL.md and ../notebook.py). This file sits at the
+(see ../NOTEBOOK_TOOL.md and ../notebook.py); updated Dec 10, 2026
+for the registry design (Steve's direction). This file sits at the
 corpus root, outside every topic directory, so the loader never
 ingests it as a source document.
+
+## The registry (Dec 10, 2026)
+
+`registry.json` in this directory is the manifest of notebooks:
+the Bridge as router/index layer, each topic notebook its own
+module. notebook.py loads topics, aliases, labels, and shelf
+directories from it; the tool description is generated from it;
+topic="all" searches Bridge first, then the topic shelves, and
+every passage cites its notebook and document. Adding a notebook
+= corpus directory + one registry entry + deploy — no code edit,
+no Bridge rebuild. Each entry carries source_count (documents in
+the NotebookLM notebook), synced_count (originals synced here),
+and synced (date of last sync, null = empty shelf, answered
+honestly as "not loaded yet").
 
 ## What is loaded now: the Bridge SEED only
 
@@ -27,16 +42,17 @@ local tree — only the Tax Policy one was.
 
 ## What the full corpus still needs, per notebook
 
-Every topic directory below exists but is EMPTY (a .gitkeep only).
 Until Jessie exports the originals from Google Drive / NotebookLM
-and syncs them here, a query against that topic returns the honest
-"not loaded on this line yet" result. The originals live in Steve's
-Google Drive and in the NotebookLM notebooks themselves; none of
-them are in this repository or the local relay tree.
+and syncs them here, a query against an empty topic returns the
+honest "not loaded on this line yet" result. The originals live in
+Steve's Google Drive and in the NotebookLM notebooks themselves.
 
 - **AI in Utah Education** (`ai_education/`) — ~121 sources (118
   plus the three AI Summit / Moonshot sources added Dec 9, 2026).
-  The largest corpus; nothing local.
+  PARTIAL as of Dec 10, 2026: 1 original synced —
+  `utah-ai-moonshot-nofo-2026.md`, the Utah AI Moonshot Notice of
+  Funding Opportunity. The other ~120 await the export pass;
+  answers from this shelf cover only what is synced.
 - **Utah Land Use** (`land_use/`) — 63 sources. Nothing local.
 - **Utah Tax Policy** (`tax_policy/`) — 60 sources. Nothing local
   except the bridge summary of this notebook, which sits in
@@ -54,7 +70,8 @@ them are in this repository or the local relay tree.
 
 When a notebook's sources change, refresh the twin's copy in the
 same pass: export the originals to text/markdown, drop them in the
-topic's directory under their own real titles, and redeploy. Never
+topic's directory under their own real titles, bump synced_count
+and synced in registry.json, and redeploy. Never
 pad a topic directory with Jessie-compiled summaries and call it the
 corpus — summaries may ride along only when labeled as themselves,
 the way the bridge seed is labeled here.

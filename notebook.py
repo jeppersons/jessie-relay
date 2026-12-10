@@ -30,13 +30,20 @@ Design, mirroring the site-knowledge tool in tools.py:
   pointed elsewhere with NOTEBOOK_KNOWLEDGE_DIR (tests use this,
   the same env-override pattern as texting.py's OPTINS_FILE).
 
-Phase 1 seed: knowledge/bridge/ holds ONLY the locally available
-Bridge materials — the Tax Policy bridge summary (Dec 6, 2026) and
-the Utah Legislative Docket — which are Jessie-compiled summaries
-plus the docket, NOT the notebooks' original source documents.
-knowledge/INVENTORY.md lists what the full corpus still needs. The
-other topic directories are empty for now: a query against them
-returns the honest "not loaded on this line yet" result.
+Registry (Dec 10, 2026, Steve's direction): knowledge/registry.json
+is the manifest of notebooks — the Bridge as router/index layer,
+each topic notebook its own module. Adding a notebook = corpus
+directory + one registry entry + deploy; no code edit, no Bridge
+rebuild. topic="all" searches Bridge first, then the topic
+shelves, and every passage names its notebook and document.
+
+Current corpus: knowledge/bridge/ holds the Bridge SEED — the Tax
+Policy bridge summary (Dec 6, 2026) and the Utah Legislative
+Docket — Jessie-compiled summaries plus the docket, NOT the
+notebooks' original source documents. Topic shelves hold originals
+as they are synced (see registry.json synced counts and
+knowledge/INVENTORY.md); an empty shelf returns the honest "not
+loaded on this line yet" result.
 """
 
 import json
@@ -51,11 +58,15 @@ from collections import Counter
 #
 # The model picks a topic from the caller's question; routing here is
 # deterministic: the topic string it sends is normalized and matched
-# against the alias sets below. An unmatched topic is an honest error
-# result naming the valid topics — never a silent guess at a notebook.
+# against the alias sets in knowledge/registry.json (the manifest;
+# see topics() below). The dict here is only the fallback when the
+# registry file is absent or unreadable. An unmatched topic is an
+# honest error result naming the valid topics — never a silent guess
+# at a notebook. topic="all" searches every loaded notebook, Bridge
+# first.
 # ---------------------------------------------------------------------------
 
-TOPICS = {
+_FALLBACK_TOPICS = {
     "bridge": (
         "the Legislative Bridge notebook",
         ("bridge", "legislative bridge", "the bridge", "master notebook"),
@@ -121,11 +132,12 @@ def resolve_topic(raw):
     t = _norm_topic(raw)
     if not t:
         return None
-    if t in TOPICS:
+    registry = topics()
+    if t in registry:
         return t
     best = None
-    for key, (_label, aliases) in TOPICS.items():
-        for alias in aliases:
+    for key, entry in registry.items():
+        for alias in entry["aliases"]:
             if t == alias:
                 return key
             if alias in t or t in alias:
@@ -143,6 +155,56 @@ def _corpus_root():
     if override:
         return override
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "knowledge")
+
+
+_registry_cache = {}
+
+
+def topics():
+    """{topic_key: entry} from knowledge/registry.json beside the
+    corpus, or the hardcoded fallback when the registry is absent
+    or unreadable. Entry: label, aliases, role, directory,
+    source_count, synced_count, synced, note. Cached per corpus
+    root; reset_cache() drops it."""
+    root = _corpus_root()
+    if root in _registry_cache:
+        return _registry_cache[root]
+    registry = None
+    try:
+        with open(os.path.join(root, "registry.json"), encoding="utf-8") as fh:
+            raw = json.load(fh)
+        registry = {}
+        for key, entry in raw.items():
+            registry[key] = {
+                "label": entry.get("label") or f"the {key} notebook",
+                "aliases": tuple(entry.get("aliases") or (key.replace("_", " "),)),
+                "role": entry.get("role") or "topic",
+                "directory": entry.get("directory") or key,
+                "source_count": entry.get("source_count"),
+                "synced_count": entry.get("synced_count"),
+                "synced": entry.get("synced"),
+                "note": entry.get("note") or "",
+            }
+        if not registry:
+            registry = None
+    except (OSError, ValueError, AttributeError):
+        registry = None
+    if registry is None:
+        registry = {
+            key: {
+                "label": label,
+                "aliases": aliases,
+                "role": "router" if key == "bridge" else "topic",
+                "directory": key,
+                "source_count": None,
+                "synced_count": None,
+                "synced": None,
+                "note": "",
+            }
+            for key, (label, aliases) in _FALLBACK_TOPICS.items()
+        }
+    _registry_cache[root] = registry
+    return registry
 
 
 def _document_title(text, filename):
@@ -217,8 +279,8 @@ class _Corpus:
         self._load()
 
     def _load(self):
-        for topic in TOPICS:
-            topic_dir = os.path.join(self.root, topic)
+        for topic, entry in topics().items():
+            topic_dir = os.path.join(self.root, entry["directory"])
             if not os.path.isdir(topic_dir):
                 continue
             for name in sorted(os.listdir(topic_dir)):
@@ -327,6 +389,7 @@ def reset_cache():
     point NOTEBOOK_KNOWLEDGE_DIR at a fresh corpus and call this)."""
     global _corpus
     _corpus = None
+    _registry_cache.clear()
 
 
 def loaded_topics():
@@ -341,9 +404,10 @@ def loaded_topics():
 
 _HIT_NOTE = (
     "Answer ONLY from these passages, in plain spoken words, and "
-    "name the document a fact comes from when you state it. If the "
-    "passages do not actually answer the caller's question, say so "
-    "honestly — never fill the gap from memory."
+    "name the notebook and the document a fact comes from when you "
+    "state it (each passage carries both). If the passages do not "
+    "actually answer the caller's question, say so honestly — "
+    "never fill the gap from memory."
 )
 
 _MISS_NOTE = (
@@ -361,13 +425,64 @@ _UNLOADED_NOTE = (
 )
 
 
+_ALL_ALIASES = {"all", "all notebooks", "every notebook", "all of them"}
+
+
+def _passages(hits):
+    registry = topics()
+    return [
+        {
+            "notebook": registry[hit["topic"]]["label"],
+            "document": hit["document"],
+            "text": hit["text"][:_PASSAGE_CHARS],
+        }
+        for hit in hits
+    ]
+
+
+def _query_all(question):
+    """Cross-notebook search: Bridge first (what is current, where a
+    question belongs), then each loaded topic shelf in registry
+    order. Empty shelves are named honestly in the result."""
+    registry = topics()
+    corpus = _get_corpus()
+    terms = _query_terms(question)
+    ordered = sorted(
+        registry, key=lambda k: 0 if registry[k]["role"] == "router" else 1
+    )
+    hits = []
+    searched, not_loaded = [], []
+    for key in ordered:
+        if not corpus.loaded(key):
+            not_loaded.append(registry[key]["label"])
+            continue
+        searched.append(registry[key]["label"])
+        if terms:
+            limit = _PASSAGES_PER_QUERY if registry[key]["role"] == "router" else 2
+            hits.extend(corpus.search(key, terms, limit=limit))
+    passages = _passages(hits[:6])
+    return {
+        "ok": True,
+        "topic": "all",
+        "topic_label": "all loaded notebooks",
+        "corpus_loaded": bool(searched),
+        "notebooks_searched": searched,
+        "notebooks_not_loaded": not_loaded,
+        "passages": passages,
+        "note": _HIT_NOTE if passages else _MISS_NOTE,
+    }
+
+
 def query(topic, question):
-    """Search one notebook collection. Never raises for corpus
+    """Search one notebook collection, or every loaded notebook
+    with topic="all" (Bridge first). Never raises for corpus
     problems: every outcome is a result dict the brain can speak
-    around. Passages carry their document titles."""
+    around. Passages carry their notebook and document titles."""
+    if _norm_topic(topic) in _ALL_ALIASES:
+        return _query_all(question)
     key = resolve_topic(topic)
     if key is None:
-        valid = ", ".join(sorted(TOPICS))
+        valid = ", ".join(sorted(topics())) + ", all"
         return {
             "ok": False,
             "error": "unknown_topic",
@@ -377,7 +492,7 @@ def query(topic, question):
                 "they mean, or offer to take a message for Steve."
             ),
         }
-    label = TOPICS[key][0]
+    label = topics()[key]["label"]
     corpus = _get_corpus()
     if not corpus.loaded(key):
         return {
@@ -390,10 +505,7 @@ def query(topic, question):
         }
     terms = _query_terms(question)
     hits = corpus.search(key, terms) if terms else []
-    passages = [
-        {"document": hit["document"], "text": hit["text"][:_PASSAGE_CHARS]}
-        for hit in hits
-    ]
+    passages = _passages(hits)
     return {
         "ok": True,
         "topic": key,
@@ -409,54 +521,70 @@ def query(topic, question):
 # texting.TOOL_DEFINITIONS / texting.execute_send)
 # ---------------------------------------------------------------------------
 
-TOOL_DEFINITIONS = [
-    {
-        "name": "notebook_query",
-        "description": (
-            "Search the source documents of one of Steve's research "
-            "notebooks — the same documents the Mount Olympus "
-            "NotebookLM notebooks are built from, synced to this "
-            "line — and return the passages that bear on the "
-            "caller's question, each tagged with the document it "
-            "came from. Read-only. Use when a caller asks what a "
-            "notebook or its documents say about a topic: AI in "
-            "Utah education, land use, tax policy, nuclear and data "
-            "futures, space futures, homelessness, or the "
-            "Legislative Bridge across them. Answer ONLY from the "
-            "returned passages and name the document a fact comes "
-            "from. If the result says the question is not in the "
-            "record, or that the notebook is not loaded on this "
-            "line, say so honestly and offer to take a message for "
-            "Steve — never answer notebook questions from memory."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "topic": {
-                    "type": "string",
-                    "description": (
-                        "Which notebook to search, one of: bridge, "
-                        "ai_education, land_use, tax_policy, "
-                        "nuclear_data, space_futures, homelessness. "
-                        "Plain names work too ('tax policy', 'land "
-                        "use'). Pick by what the caller is asking "
-                        "about; use bridge for questions that span "
-                        "the notebooks or about the docket."
-                    ),
+def _tool_definitions():
+    """Tool definition with the notebook list generated from the
+    registry, so a newly registered notebook appears here with no
+    code edit. Bridge-first routing is stated for the brain."""
+    registry = topics()
+    shelf = "; ".join(
+        f"{key} ({entry['label']})" for key, entry in registry.items()
+    )
+    keys = ", ".join(list(registry) + ["all"])
+    return [
+        {
+            "name": "notebook_query",
+            "description": (
+                "Search the source documents of Steve's research "
+                "notebooks — the same documents the Mount Olympus "
+                "NotebookLM notebooks are built from, synced to "
+                "this line — and return the passages that bear on "
+                "the caller's question, each tagged with the "
+                "notebook and document it came from. Read-only. "
+                f"The notebooks are: {shelf}. Routing: start with "
+                "the Bridge for what is current, the docket, or "
+                "where a question belongs; go to the topic "
+                "notebook for depth; use topic 'all' when unsure "
+                "or when a question spans notebooks — it searches "
+                "the Bridge first, then the topic shelves. Answer "
+                "ONLY from the returned passages and name the "
+                "notebook and document a fact comes from. Some "
+                "notebooks may not be loaded on this line yet; if "
+                "the result says so, or that the question is not "
+                "in the record, say so honestly and offer to take "
+                "a message for Steve — never answer notebook "
+                "questions from memory."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "topic": {
+                        "type": "string",
+                        "description": (
+                            f"Which notebook to search, one of: {keys}. "
+                            "Plain names work too ('tax policy', "
+                            "'land use'). Pick by what the caller "
+                            "is asking about; 'bridge' for current "
+                            "or spanning questions, 'all' to search "
+                            "every loaded notebook, Bridge first."
+                        ),
+                    },
+                    "question": {
+                        "type": "string",
+                        "description": (
+                            "The caller's question or topic in "
+                            "their own words, e.g. 'what do the "
+                            "documents say about the Sweetwater "
+                            "tax increment'."
+                        ),
+                    },
                 },
-                "question": {
-                    "type": "string",
-                    "description": (
-                        "The caller's question or topic in their "
-                        "own words, e.g. 'what do the documents say "
-                        "about the Sweetwater tax increment'."
-                    ),
-                },
+                "required": ["topic", "question"],
             },
-            "required": ["topic", "question"],
         },
-    },
-]
+    ]
+
+
+TOOL_DEFINITIONS = _tool_definitions()
 
 
 def execute_query(session, tool_input):

@@ -1,0 +1,109 @@
+{
+  "bridge": {
+    "aliases": [
+      "bridge",
+      "legislative bridge",
+      "the bridge",
+      "master notebook"
+    ],
+    "directory": "bridge",
+    "label": "the Legislative Bridge notebook",
+    "note": "Seed only: the Utah Legislative Docket plus the Tax Policy bridge summary. Jessie-compiled summaries plus the docket, not the notebooks' original source documents. Refreshed on its own cadence; routes questions to the topic notebooks.",
+    "role": "router",
+    "source_count": 2,
+    "synced": "2026-12-09",
+    "synced_count": 2
+  },
+  "ai_education": {
+    "aliases": [
+      "ai education",
+      "ai in education",
+      "ai in utah education",
+      "ai in schools",
+      "education",
+      "schools"
+    ],
+    "directory": "ai_education",
+    "label": "the AI in Utah Education notebook",
+    "note": "Partial: 1 of ~121 originals synced (the Utah AI Moonshot NOFO). The rest await the originals export pass; answers from this shelf cover only what is synced.",
+    "role": "topic",
+    "source_count": 121,
+    "synced": "2026-12-10",
+    "synced_count": 1
+  },
+  "land_use": {
+    "aliases": [
+      "land use",
+      "utah land use",
+      "land"
+    ],
+    "directory": "land_use",
+    "label": "the Utah Land Use notebook",
+    "note": "Not loaded yet: originals await the export pass.",
+    "role": "topic",
+    "source_count": 63,
+    "synced": null,
+    "synced_count": 0
+  },
+  "tax_policy": {
+    "aliases": [
+      "tax policy",
+      "utah tax policy",
+      "tax",
+      "taxes"
+    ],
+    "directory": "tax_policy",
+    "label": "the Utah Tax Policy notebook",
+    "note": "Not loaded yet: originals await the export pass. Its bridge summary rides in the Bridge seed.",
+    "role": "topic",
+    "source_count": 60,
+    "synced": null,
+    "synced_count": 0
+  },
+  "nuclear_data": {
+    "aliases": [
+      "nuclear data",
+      "nuclear and data",
+      "nuclear data futures",
+      "nuclear bet",
+      "utahs nuclear bet",
+      "nuclear",
+      "data futures"
+    ],
+    "directory": "nuclear_data",
+    "label": "the Utah's Nuclear and Data Futures notebook",
+    "note": "Not loaded yet: originals await the export pass.",
+    "role": "topic",
+    "source_count": null,
+    "synced": null,
+    "synced_count": 0
+  },
+  "space_futures": {
+    "aliases": [
+      "space futures",
+      "utah space futures",
+      "space"
+    ],
+    "directory": "space_futures",
+    "label": "the Utah Space Futures notebook",
+    "note": "Not loaded yet: originals await the export pass.",
+    "role": "topic",
+    "source_count": null,
+    "synced": null,
+    "synced_count": 0
+  },
+  "homelessness": {
+    "aliases": [
+      "homelessness",
+      "homeless",
+      "niederhauser"
+    ],
+    "directory": "homelessness",
+    "label": "the Utah Homelessness notebook",
+    "note": "Not loaded yet: originals await the export pass (32 sources / 38 items in the notebook).",
+    "role": "topic",
+    "source_count": 32,
+    "synced": null,
+    "synced_count": 0
+  }
+}

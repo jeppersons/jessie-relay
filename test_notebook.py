@@ -19,6 +19,12 @@ No network, no credentials. Proves:
    a plain error result.
 6. A temp corpus via NOTEBOOK_KNOWLEDGE_DIR: .txt files load, and
    a document with no heading is cited by its filename title.
+7. The registry: knowledge/registry.json drives topics(); a temp
+   corpus with its own registry registers a new notebook with no
+   code change; a temp corpus without one falls back gracefully.
+8. topic="all": Bridge passages rank before topic-shelf passages,
+   every passage carries its notebook label for citation, and
+   empty shelves are named honestly as not loaded.
 """
 
 import json
@@ -32,22 +38,24 @@ import brain as brain_mod  # noqa: E402
 
 DOCKET_TITLE = "Utah Legislative Docket — AI, Education, and Data Centers"
 SUMMARY_TITLE = "Bridge Summary — Utah Tax Policy — 2026-12-06 (second refresh)"
+MOONSHOT_TITLE = "Utah AI Moonshot Program — Notice of Funding Opportunity (2026)"
 
 
 def main():
     # 1. seed corpus load + chunk tagging
     loaded = notebook.loaded_topics()
-    assert set(loaded) == {"bridge"}, loaded
+    assert set(loaded) == {"bridge", "ai_education"}, loaded
     assert loaded["bridge"] == [SUMMARY_TITLE, DOCKET_TITLE], loaded["bridge"]
+    assert loaded["ai_education"] == [MOONSHOT_TITLE], loaded["ai_education"]
     corpus = notebook._get_corpus()
     assert corpus._fts is not None, "FTS5 expected in this environment"
     assert len(corpus.chunks) > 10, len(corpus.chunks)
-    titles = {SUMMARY_TITLE, DOCKET_TITLE}
+    titles = {SUMMARY_TITLE, DOCKET_TITLE, MOONSHOT_TITLE}
     for chunk in corpus.chunks:
-        assert chunk["topic"] == "bridge"
+        assert chunk["topic"] in ("bridge", "ai_education")
         assert chunk["document"] in titles, chunk["document"]
         assert chunk["text"].strip()
-    print(f"1. seed corpus loads: 2 documents, {len(corpus.chunks)} tagged passages OK")
+    print(f"1. corpus loads: Bridge seed + Moonshot original, {len(corpus.chunks)} tagged passages OK")
 
     # 2. queries that hit, tagged with the right document
     result = notebook.query("bridge", "When does the AI Policy Act repeal date change to 2037?")
@@ -132,6 +140,66 @@ def main():
         del os.environ["NOTEBOOK_KNOWLEDGE_DIR"]
         notebook.reset_cache()
     print("6. temp corpus: .txt loads, filename becomes the cited title OK")
+
+    # 7. registry drives topics; new notebook registers with no code change
+    registry = notebook.topics()
+    assert set(registry) == {
+        "bridge", "ai_education", "land_use", "tax_policy",
+        "nuclear_data", "space_futures", "homelessness",
+    }, registry.keys()
+    assert registry["bridge"]["role"] == "router"
+    assert registry["ai_education"]["synced_count"] == 1
+    assert registry["land_use"]["synced"] is None
+    desc = notebook.TOOL_DEFINITIONS[0]["description"]
+    assert "Legislative Bridge" in desc and "all" in desc, desc[:200]
+    tmp = tempfile.mkdtemp(prefix="notebook-registry-")
+    os.makedirs(os.path.join(tmp, "bridge"))
+    os.makedirs(os.path.join(tmp, "water"))
+    with open(os.path.join(tmp, "registry.json"), "w", encoding="utf-8") as fh:
+        json.dump({
+            "bridge": {"label": "the Legislative Bridge notebook",
+                       "aliases": ["bridge"], "role": "router"},
+            "water": {"label": "the Utah Water notebook",
+                      "aliases": ["water"], "role": "topic"},
+        }, fh)
+    with open(os.path.join(tmp, "bridge", "docket.md"), "w", encoding="utf-8") as fh:
+        fh.write("# Test Docket\n\nThe reservoir bill hearing is set for January.\n")
+    with open(os.path.join(tmp, "water", "reservoir.md"), "w", encoding="utf-8") as fh:
+        fh.write("# Reservoir Study\n\nThe reservoir holds forty thousand acre-feet.\n")
+    os.environ["NOTEBOOK_KNOWLEDGE_DIR"] = tmp
+    notebook.reset_cache()
+    try:
+        assert notebook.resolve_topic("water") == "water"
+        result = notebook.query("water", "How much does the reservoir hold?")
+        assert result["passages"], result
+        assert result["passages"][0]["notebook"] == "the Utah Water notebook"
+        assert result["passages"][0]["document"] == "Reservoir Study"
+        # 8. topic="all": Bridge first, citation fields, honest shelves
+        result = notebook.query("all", "What about the reservoir?")
+        assert result["ok"] and result["topic"] == "all", result
+        assert result["passages"], result
+        assert result["passages"][0]["notebook"] == "the Legislative Bridge notebook", result["passages"]
+        assert any(p["notebook"] == "the Utah Water notebook" for p in result["passages"])
+        assert all(p["notebook"] and p["document"] for p in result["passages"])
+        assert result["notebooks_not_loaded"] == [], result
+    finally:
+        del os.environ["NOTEBOOK_KNOWLEDGE_DIR"]
+        notebook.reset_cache()
+    print("7. registry registers a new notebook with no code change OK")
+    print("8. topic=all: Bridge first, notebook+document citation OK")
+
+    # 9. real corpus: all-search honesty about empty shelves + partial shelf
+    result = notebook.query("all", "How much funding does the Moonshot program offer?")
+    assert result["ok"] and result["passages"], result
+    assert any(p["document"] == MOONSHOT_TITLE for p in result["passages"]), result["passages"]
+    assert any("Land Use" in n for n in result["notebooks_not_loaded"]), result
+    assert any("Bridge" in n for n in result["notebooks_searched"]), result
+    result = notebook.query("ai_education", "how much funding")
+    assert any("5,000,000" in p["text"] for p in result["passages"]), result
+    assert result["passages"][0]["notebook"] == "the AI in Utah Education notebook"
+    result = notebook.query("land_use", "What is in the land use notebook?")
+    assert result["corpus_loaded"] is False and result["passages"] == [], result
+    print("9. real corpus: all-search names empty shelves; partial shelf cites OK")
 
     print("ALL NOTEBOOK TESTS PASSED")
 
