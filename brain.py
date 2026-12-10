@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo
 import tools as google_tools
 import phonemsg
 import texting
+import notebook
 
 def _load_prompt_file(name):
     """Read one of the twin's standing prompt files (TWIN_SOUL.md /
@@ -97,6 +98,26 @@ def _norm_utterance(text):
     contraction would ever match)."""
     t = (text or "").lower().replace("'", "").replace("\u2019", "")
     t = re.sub(r"[^a-z0-9 ]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _speakable(text):
+    """Strip Markdown from a reply before it is spoken. The model
+    answers in Markdown (bold markers, bullets, links); the voice
+    layer reads the marks aloud ('asterisk asterisk'). Speech gets
+    the words only: emphasis markers dropped, links reduced to
+    their link text, headings and bullets flattened, backticks
+    removed, and any stray asterisk deleted."""
+    t = text or ""
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)      # [text](url) -> text
+    t = re.sub(r"\*\*([^*]+)\*\*", r"\1", t)            # **bold**
+    t = re.sub(r"__([^_]+)__", r"\1", t)                # __bold__
+    t = re.sub(r"\*([^*]+)\*", r"\1", t)                # *italic*
+    t = re.sub(r"(?<!\w)_([^_]+)_(?!\w)", r"\1", t)     # _italic_
+    t = re.sub(r"`+", "", t)                            # backticks
+    t = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", t)         # headings
+    t = re.sub(r"(?m)^\s*[-•]\s+", "", t)               # bullets
+    t = t.replace("*", "")                              # stray asterisks
     return re.sub(r"\s+", " ", t).strip()
 
 
@@ -214,6 +235,7 @@ class JessieBrain:
             text = self._model_reply(session)
         else:
             text = self._demo_reply(session, caller_text)
+        text = _speakable(text)
         if _is_farewell(caller_text):
             # The caller signed off: app.py ends the session once
             # this reply has played (the end frame in app.py's /ws).
@@ -337,6 +359,13 @@ class JessieBrain:
                 f" opted_in={parsed.get('opted_in')}"
                 f" messages={len(parsed['messages'])}"
             )
+        elif name == "notebook_query" and isinstance(
+            parsed.get("passages"), list
+        ):
+            detail = (
+                f" topic={parsed.get('topic')}"
+                f" passages={len(parsed['passages'])}"
+            )
         elif parsed.get("error"):
             detail = f" error={parsed['error']}"
         print(f"tool call: {name} -> {status}{detail}", flush=True)
@@ -371,6 +400,12 @@ class JessieBrain:
             return phonemsg.execute_recall(session, tool_input)
         if name == "send_link_text":
             return texting.execute_send(session, tool_input)
+        if name == "notebook_query":
+            # The notebook module is self-contained (its corpus is
+            # local files, no credentials), so — like the site tool
+            # inside tools.py — it works even while the Google tools
+            # are dark, and never goes through their gate.
+            return notebook.execute_query(session, tool_input)
         return google_tools.execute_tool(name, tool_input)
 
     def extract_message_via_model(self, history):
@@ -451,7 +486,7 @@ class JessieBrain:
                 "max_tokens": 400,
                 "system": self._system_prompt(session) if session else SYSTEM_PROMPT,
                 "messages": messages,
-                "tools": google_tools.TOOL_DEFINITIONS + phonemsg.TOOL_DEFINITIONS + texting.TOOL_DEFINITIONS,
+                "tools": google_tools.TOOL_DEFINITIONS + phonemsg.TOOL_DEFINITIONS + texting.TOOL_DEFINITIONS + notebook.TOOL_DEFINITIONS,
             }
         ).encode()
         req = urllib.request.Request(
@@ -496,9 +531,10 @@ class JessieBrain:
         low = caller_text.lower()
         if any(w in low for w in ("notebook", "notebooklm")):
             return (
-                "Notebook work runs through my main desk, not this phone "
-                "line — but I can take a message for Steve and it'll be "
-                "picked up there."
+                "On the live line I can look that up in the notebook "
+                "documents themselves — this is the relay's test brain, "
+                "so I can't run the lookup from here. I can take a "
+                "message for Steve meanwhile."
             )
         if any(w in low for w in ("calendar", "schedule", "email", "gmail", "mail")):
             if google_tools.tools_enabled():

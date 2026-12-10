@@ -11,6 +11,12 @@ Used by app.py's POST /call-me and GET/POST /voice-outbound:
    (one use, ~10-minute expiry) and passes it to the
    ConversationRelay session as a <Parameter>, so the brain knows
    the purpose before the callee says a word.
+3. A second store keys the same brief by the call's Twilio CallSid
+   (the CallSid bridge): the TAC adapter (tac_app.py) never fetches
+   /voice-outbound, so the number-keyed store is invisible to it —
+   but the adapter does know the call's SID when it builds the
+   brain session, so /call-me ALSO parks the brief under the SID
+   the REST API returns, and the adapter consumes it from there.
 
 Safety shape:
 - Only numbers in ALLOWED_CALL_NUMBERS (env, comma-separated;
@@ -41,6 +47,14 @@ BRIEF_TTL_SECONDS = 600  # a parked brief dies after ~10 minutes
 
 # number (normalized) -> (brief, parked-at monotonic timestamp)
 _briefs = {}
+
+# CallSid -> (brief, parked-at monotonic timestamp). The CallSid
+# bridge store: /call-me parks here too, under the SID the Twilio
+# REST API returns, and the TAC adapter (tac_app.py) consumes from
+# here — it never fetches /voice-outbound, so the number-keyed
+# store above is invisible to it, but it does know the call's SID
+# when it builds the brain session.
+_briefs_by_sid = {}
 
 
 def normalize_number(number):
@@ -98,6 +112,37 @@ def consume_brief(number, now=None):
 
 def drop_brief(number):
     _briefs.pop(normalize_number(number), None)
+
+
+# -- the CallSid brief store (for the TAC adapter) -------------------------
+
+def store_brief_for_sid(sid, brief, now=None):
+    """Park a brief under a Twilio CallSid. No-op without a SID —
+    a failed create_call has no call and nothing to bridge to."""
+    sid = (sid or "").strip()
+    if not sid:
+        return
+    now = time.monotonic() if now is None else now
+    _briefs_by_sid[sid] = ((brief or "").strip(), now)
+
+
+def consume_brief_for_sid(sid, now=None):
+    """Pop the brief parked for this CallSid. Same one-use / TTL
+    semantics as consume_brief: '' when there is none or it has
+    expired — a session with no bridged brief is simply a call
+    with nothing pre-briefed."""
+    now = time.monotonic() if now is None else now
+    entry = _briefs_by_sid.pop((sid or "").strip(), None)
+    if entry is None:
+        return ""
+    brief, parked_at = entry
+    if now - parked_at > BRIEF_TTL_SECONDS:
+        return ""
+    return brief
+
+
+def drop_brief_for_sid(sid):
+    _briefs_by_sid.pop((sid or "").strip(), None)
 
 
 # -- the Twilio REST call -------------------------------------------------

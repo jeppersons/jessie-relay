@@ -203,7 +203,9 @@ async def call_me(request: Request):
     touched. Without TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN (Fly
     secrets) the endpoint answers 503, so it is safe to deploy
     before the secrets exist. The brief is parked in outbound.py's
-    store for /voice-outbound to consume when Twilio fetches it.
+    store for /voice-outbound to consume when Twilio fetches it,
+    and — on success — under the returned CallSid as well, for the
+    TAC adapter's CallSid bridge (see outbound.py).
     """
     error = _token_error(request)
     if error is not None:
@@ -247,6 +249,13 @@ async def call_me(request: Request):
             },
             status_code=502,
         )
+    # ALSO park the brief under the CallSid Twilio just handed back
+    # (the CallSid bridge): the TAC adapter (tac_app.py) never
+    # fetches /voice-outbound, so the number-keyed parking above is
+    # invisible to it — but it knows the call's SID when it builds
+    # the brain session, and consumes the brief from this store.
+    if brief:
+        outbound.store_brief_for_sid(data.get("sid"), brief)
     return {
         "ok": True,
         "call_sid": data.get("sid"),
