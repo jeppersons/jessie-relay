@@ -8,11 +8,11 @@
     ],
     "directory": "bridge",
     "label": "the Legislative Bridge notebook",
-    "note": "Seed only: the Utah Legislative Docket plus the Tax Policy bridge summary. Jessie-compiled summaries plus the docket, not the notebooks' original source documents. Refreshed on its own cadence; routes questions to the topic notebooks.",
+    "note": "Docket plus bridge summaries: Tax Policy (Dec 6) and AI in Utah Education (Dec 10). Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
     "role": "router",
-    "source_count": 2,
-    "synced": "2026-12-09",
-    "synced_count": 2
+    "source_count": 3,
+    "synced": "2026-12-10",
+    "synced_count": 3
   },
   "ai_education": {
     "aliases": [
@@ -25,11 +25,11 @@
     ],
     "directory": "ai_education",
     "label": "the AI in Utah Education notebook",
-    "note": "Partial: 1 of ~121 originals synced (the Utah AI Moonshot NOFO). The rest await the originals export pass; answers from this shelf cover only what is synced.",
+    "note": "72 of 121 originals synced Dec 10, 2026. Gaps: 20 UNESCO unesdoc bot-blocked (Steve Dec 10: UNESCO out except for cross-system comparison), Taylor & Francis/Citizen Portal/ResearchGate walled, source 81 Khanmigo/NBER URL never captured. Starred summaries and Deep Research excluded by design. Bridge summary: bridge/bridge-summary-ai-education-2026-12-10.md.",
     "role": "topic",
     "source_count": 121,
     "synced": "2026-12-10",
-    "synced_count": 1
+    "synced_count": 72
   },
   "land_use": {
     "aliases": [
