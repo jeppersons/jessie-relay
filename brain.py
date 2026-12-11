@@ -87,6 +87,29 @@ _FAREWELL_EXACT = {
     "got to go", "gotta go", "i got to go", "i gotta go",
     "i have to go", "talk later", "talk to you later",
     "see you later", "see you",
+    # Generalized sign-offs (Steve, Dec 10, 2026): people close
+    # calls many ways without saying "goodbye" — thanks, all-set,
+    # well-wishes, and run-off lines all count when the utterance
+    # IS the sign-off (exact, or short and ending in one).
+    "thanks", "thank you", "thanks so much", "thank you so much",
+    "ok thanks", "okay thanks", "alright thanks", "great thanks",
+    "perfect thanks", "thanks a lot", "thank you very much",
+    "appreciate it", "i appreciate it", "thanks for your help",
+    "thank you for your help", "thanks for that", "thank you for that",
+    "no thanks", "no thank you", "im good", "i am good",
+    "all set", "im all set", "i am all set", "all good",
+    "thats it", "that is it", "that does it", "thats everything",
+    "thats all i needed", "thats all i need", "thats all for now",
+    "were done", "we are done", "im done", "i am done",
+    "sounds good", "sounds great", "perfect", "great", "will do",
+    "ok great", "okay great", "alright", "ok then", "okay then",
+    "have a good night", "have a good day", "have a good one",
+    "good night", "take care", "you too", "same to you",
+    "catch you later", "later", "talk soon", "bye for now",
+    "goodbye for now", "signing off", "im off", "i am off",
+    "gotta run", "i gotta run", "have to run", "i have to run",
+    "got to run", "i got to run", "time to go", "i should go",
+    "i better go", "let you go", "ill let you go",
 }
 
 
