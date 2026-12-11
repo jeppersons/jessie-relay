@@ -8,11 +8,11 @@
   ],
   "directory": "bridge",
   "label": "the Legislative Bridge notebook",
-  "note": "Docket plus bridge summaries: Tax Policy (Dec 6), AI in Utah Education (Dec 10), Utah Homelessness (Dec 10), Utah Land Use (Dec 10). Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
+  "note": "Docket plus bridge summaries: AI in Utah Education, Utah Homelessness, Utah Land Use, Utah Tax Policy (all Dec 10; Dec 6 tax summary superseded). Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
   "role": "router",
-  "source_count": 5,
+  "source_count": 6,
   "synced": "2026-12-10",
-  "synced_count": 5
+  "synced_count": 6
  },
  "ai_education": {
   "aliases": [
@@ -54,11 +54,11 @@
   ],
   "directory": "tax_policy",
   "label": "the Utah Tax Policy notebook",
-  "note": "Not loaded yet: originals await the export pass. Its bridge summary rides in the Bridge seed.",
+  "note": "45 of 47 URL-bearing originals synced Dec 10, 2026 (50 panel sources). Gaps: BLS Consumer Expenditure HTTP 403 (34), Census profile JS shell (37); source 1 in-house .md and sources 31-32 uploaded OLAG PDFs (no URL) excluded by design. le.utah.gov code chapters rescued via embedded current-version files. Bridge summary: bridge/bridge-summary-tax-policy-2026-12-10.md.",
   "role": "topic",
-  "source_count": 60,
-  "synced": null,
-  "synced_count": 0
+  "source_count": 50,
+  "synced": "2026-12-10",
+  "synced_count": 45
  },
  "nuclear_data": {
   "aliases": [
