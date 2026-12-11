@@ -1,0 +1,73 @@
+# Utah Land Use — fetch log (2026-12-11)
+
+Shelf: knowledge/land_use/ — originals fetched from the harvested NotebookLM source URLs. Skips are honest: no content was fabricated for a failed fetch.
+
+- 030 | OK HTML 1235 bytes | Board | Inland Port Authority | 030-board-inland-port-authority.md, final URL charset=UTF-8 https://inlandportauthority.utah.gov/board/
+- 031 | OK HTML 8309 bytes | Canyon traffic poll, Little Cottonwood — Deseret News | 031-canyon-traffic-poll-little-cottonwood-deseret-news.md, final URL charset=utf-8 https://deseretnews-deseretnews-prod.web.arc-cdn.net/utah/2021/12/9/22822405/poll-little-cottonwood-canyon-bus-system-favored-over-gondola-udot-alta-snowbird-ski-resort-utah/
+- 032 | OK PDF 40362 bytes | Central Wasatch Commission minutes Jan 7 2019 | 032-central-wasatch-commission-minutes-jan-7-2019.md
+- 033 | OK PDF 8041 bytes | Demographic Economic Land Use (Northern Utah sheet) | 033-demographic-economic-land-use-northern-utah-sheet.md
+- 034 | OK HTML 15063 bytes | Deseret News UDOT audit / ghost-written gondola comment Mar 18 2022 | 034-deseret-news-udot-audit-ghost-written-gondola-comment-mar-18.md, final URL charset=utf-8 https://deseretnews-deseretnews-prod.web.arc-cdn.net/utah/2022/3/18/22981065/utah-lawmaker-wants-audit-udot-little-cottonwood-canyon-gondola-bus-traffic-alta-snowbird/
+- 035 | OK PDF 60392 bytes (truncated) | Draft 2026 State Water Plan | 035-draft-2026-state-water-plan.md
+- 036 | FAILED HTTP 429 | Edmunds–Tucker Act — Wikipedia | https://en.wikipedia.org/wiki/Edmunds%E2%80%93Tucker_Act
+- 037 | OK PDF 4859 bytes | Gardner Institute Long-Term Planning Projections slides | 037-gardner-institute-long-term-planning-projections-slides.md
+- 038 | OK HTML 4105 bytes | Gardner Institute housing affordability best practices | 038-gardner-institute-housing-affordability-best-practices.md, final URL charset=UTF-8 https://gardner.utah.edu/news/gardner-institute-report-identifies-best-practices-for-meeting-housing-affordability-challenge-in-utah-2/
+- 039 | OK HTML 2916 bytes | GOED Point of the Mountain board roster Jan 2019 | 039-goed-point-of-the-mountain-board-roster-jan-2019.md, final URL charset=UTF-8 https://business.utah.gov/news/point-of-the-mountain-board-authority-to-hire-executive-director/
+- 040 | OK HTML 2963 bytes | Governor Niederhauser appointed homeless coordinator Apr 13 2021 | 040-governor-niederhauser-appointed-homeless-coordinator-apr-13.md, final URL charset=UTF-8 https://governor.utah.gov/appointments/state-homeless-services-coordinator/
+- 041 | OK HTML 2388 bytes | Governor Niederhauser to retire Dec 5 (Oct 21 2025) | 041-governor-niederhauser-to-retire-dec-5-oct-21-2025.md, final URL charset=UTF-8 https://governor.utah.gov/press-release/wayne-niederhauser-to-retire-as-state-homeless-coordinator-on-dec-5/
+- 042 | OK PDF 14540 bytes | Growing Without Losing Nature | 042-growing-without-losing-nature.md
+- 043 | OK HTML 5160 bytes | H.B. 318 (2016) enrolled | 043-h-b-318-2016-enrolled.md
+- 044 | OK PDF 9302 bytes | Justia federal district court PDF 2:2023cv00893 | 044-justia-federal-district-court-pdf-2-2023cv00893.md
+- 045 | OK PDF 60687 bytes (truncated) | le.utah.gov interim 2025 PDF 00004386 | 045-le-utah-gov-interim-2025-pdf-00004386.md
+- 046 | OK PDF 9669 bytes | Utah Code Title 11 Ch 58 §102 PDF | 046-utah-code-title-11-ch-58-102-pdf.md
+- 047 | OK PDF 25741 bytes | SLCO Council Work Session minutes Oct 4 2022 | 047-slco-council-work-session-minutes-oct-4-2022.md
+- 048 | OK PDF 10036 bytes | govinfo USCOURTS-utd-2_23-cv-00893-1 | 048-govinfo-uscourts-utd-2-23-cv-00893-1.md
+- 049 | OK PDF 23574 bytes | utah.gov pmn 959235 | 049-utah-gov-pmn-959235.md
+- 050 | OK PDF 60451 bytes (truncated) | utah.gov pmn 1152763 | 050-utah-gov-pmn-1152763.md
+- 051 | OK PDF 60486 bytes (truncated) | utah.gov pmn 1242713 | 051-utah-gov-pmn-1242713.md
+- 052 | OK PDF 60485 bytes (truncated) | utah.gov pmn 1242723 | 052-utah-gov-pmn-1242723.md
+- 053 | OK PDF 14612 bytes | utah.gov pmn 1376699 | 053-utah-gov-pmn-1376699.md
+- 054 | OK PDF 60369 bytes (truncated) | utah.gov pmn 1456185 | 054-utah-gov-pmn-1456185.md
+- 055 | OK PDF 60452 bytes (truncated) | utah.gov pmn 1456187 | 055-utah-gov-pmn-1456187.md
+- 056 | OK PDF 9744 bytes | Land Use Review for Attainable Housing | 056-land-use-review-for-attainable-housing.md
+- 057 | OK HTML 52808 bytes (truncated) | Late Corporation of the Church v. United States (LII) | 057-late-corporation-of-the-church-v-united-states-lii.md, final URL charset=utf-8 https://www.law.cornell.edu/supremecourt/text/136/1
+- 058 | OK HTML 5660 bytes | CBD lawsuit challenges Inland Port Authority | 058-cbd-lawsuit-challenges-inland-port-authority.md, final URL charset=utf-8 https://biologicaldiversity.org/w/news/press-releases/lawsuit-challenges-utah-inland-port-authority-as-unconstitutional-2024-09-19/email_view/
+- 059 | OK HTML 12233 bytes | Lift Blog June 2020 gondola base re-siting | 059-lift-blog-june-2020-gondola-base-re-siting.md, final URL charset=UTF-8 https://liftblog.com/2020/06/
+- 060 | OK HTML 8503 bytes | Lincoln Property The Point Phase 1 PID $250M bonds | 060-lincoln-property-the-point-phase-1-pid-250m-bonds.md, final URL charset=UTF-8 https://lpc.com/local-news/the-point-phase-1-public-infrastructure-district-closes-250-million-in-bonds-with-piper-sandler-to-fund-infrastructure-and-event-venue-at-the-point/
+- 061 | OK HTML 6011 bytes | Mayor Biskupski lawsuit Inland Port | 061-mayor-biskupski-lawsuit-inland-port.md, final URL charset=UTF-8 https://www.slc.gov/blog/2019/03/11/mayor-biskupski-files-lawsuit-challenging-inland-port-authority/
+- 062 | OK PDF 3763 bytes | MIDA Resolution 2023-11 Red Maple parcel exchange | 062-mida-resolution-2023-11-red-maple-parcel-exchange.md
+- 063 | FAILED RuntimeError: curl rc=52: curl: (52) Empty reply from server
+ | Sandy mayor reflects (Sandy Journal) | https://www.sandyjournal.com/2023/01/05/423269/-my-focus-is-the-people-always-sandy-mayor-reflects-on-the-past-year
+- 064 | FAILED HTTP 429 | Statutes at Large Vol 28 p1007 Wikisource | https://en.wikisource.org/wiki/Page:United_States_Statutes_at_Large_Volume_28.djvu/1007
+- 065 | OK PDF 55086 bytes | Park City Affordable Housing Analysis 2023 | 065-park-city-affordable-housing-analysis-2023.md
+- 066 | SKIPPED too little text (16 chars) | Election results precinct SL County Nov 4 2025 | https://electionresults.utah.gov/results/public/salt-lake-county-ut/elections/general11042025/ballot-items/01000000-c08d-3c43-80e3-08de10a3a257
+- 067 | OK HTML 29902 bytes | S.B. 232 (2007) enrolled MIDA Act | 067-s-b-232-2007-enrolled-mida-act.md
+- 068 | FAILED HTTP 403 | Salt Lake City Corp v Inland Port Authority 2022 | https://law.justia.com/cases/utah/supreme-court/2022/20200118.html
+- 069 | OK HTML 5782 bytes | SLC/Sandy/Metro Water joint suit LCC | 069-slc-sandy-metro-water-joint-suit-lcc.md, final URL charset=UTF-8 https://www.slc.gov/mayor/2023/12/12/salt-lake-city-sandy-city-and-metropolitan-water-district-of-salt-lake-and-sandy-file-joint-suit-aimed-at-environmental-protections-in-little-cottonwood-canyon/
+- 070 | OK HTML 6840 bytes | SL County opposes gondola — Deseret News | 070-sl-county-opposes-gondola-deseret-news.md, final URL charset=utf-8 https://deseretnews-deseretnews-prod.web.arc-cdn.net/utah/2022/10/4/23387235/salt-lake-county-council-opposes-udot-little-cottonwood-canyon-gondola/
+- 071 | SKIPPED too little text (265 chars) | SB0239 (2025) | https://le.utah.gov/~2025/bills/static/SB0239.html
+- 072 | OK HTML 4401 bytes | SOM The Point framework plan | 072-som-the-point-framework-plan.md, final URL charset=UTF-8 https://www.som.com/projects/the-point/
+- 073 | OK HTML 12404 bytes | TechBuzz The Point groundbreaking Jun 29 2026 | 073-techbuzz-the-point-groundbreaking-jun-29-2026.md, final URL charset=utf-8 https://www.techbuzznews.com/utah-breaks-ground-on-the-point-launching-a-2-3-billion-district-on-the-site-of-the-former-state-prison/
+- 074 | SKIPPED (429 earlier on host) | Enabling Act for Utah 1894 Wikisource | https://en.wikisource.org/wiki/The_Federal_and_State_Constitutions/Enabling_Act_for_Utah%E2%80%941894
+- 075 | OK HTML 3171 bytes | Alta Hawkeye Sandy mayor sworn in | 075-alta-hawkeye-sandy-mayor-sworn-in.md, final URL charset=UTF-8 https://altahawkeye.org/6157/news/new-sandy-mayor-and-city-council-sworn-in-at-the-alta-performance-arts-center/
+- 076 | OK HTML 4695 bytes | The Point development partner | 076-the-point-development-partner.md, final URL charset=UTF-8 https://thepointutah.org/developmentpartner
+- 077 | OK PDF 7431 bytes | The Point media release Oct 2020 | 077-the-point-media-release-oct-2020.md
+- 078 | OK PDF 5948 bytes | The Point media release May 2021 | 078-the-point-media-release-may-2021.md
+- 079 | OK HTML 4164 bytes | Utah Business Convergence Point groundbreaking Oct 1 2026 | 079-utah-business-convergence-point-groundbreaking-oct-1-2026.md, final URL charset=utf-8 https://www.utahbusiness.com/building-development/2026/10/01/utah-leaders-break-ground-on-convergence-point-in-draper/
+- 080 | OK HTML 4905 bytes | Utah Business Point board Blackwall venue Nov 11 2026 | 080-utah-business-point-board-blackwall-venue-nov-11-2026.md, final URL charset=utf-8 https://www.utahbusiness.com/press-releases/2026/11/11/the-point-board-approves-privately-financed-outdoor-entertainment-venue/
+- 081 | OK HTML 8501 bytes | Utah Investigative Journalism Political Pressure LCC | 081-utah-investigative-journalism-political-pressure-lcc.md, final URL charset=UTF-8 https://www.utahinvestigative.org/political-pressure-comes-to-bear-on-little-cottonwood-canyon-transportation-plans/
+- 082 | SKIPPED (duplicate of #34) | Deseret News UDOT audit (same as #34) | same Deseret News article as source 34; fetched once
+- 083 | OK HTML 2930 bytes | Utah Legislative Budget Office The Point projections | 083-utah-legislative-budget-office-the-point-projections.md, final URL charset=UTF-8 https://budget.utah.gov/if-you-build-it-they-will-come/
+- 084 | OK HTML 7833 bytes | HB0092 (2003) enrolled | 084-hb0092-2003-enrolled.md
+- 085 | OK HTML 60144 bytes (truncated) | HB0433 (2019) enrolled | 085-hb0433-2019-enrolled.md
+- 086 | OK HTML 60195 bytes (truncated) | HB0443 (2022) enrolled | 086-hb0443-2022-enrolled.md
+- 087 | OK HTML 60201 bytes (truncated) | HB2001 (2018S2) enrolled | 087-hb2001-2018s2-enrolled.md
+- 088 | OK HTML 60174 bytes (truncated) | SB0234 (2018) enrolled | 088-sb0234-2018-enrolled.md
+- 089 | OK HTML 60190 bytes (truncated) | SB0241 (2023) enrolled | 089-sb0241-2023-enrolled.md
+- 090 | OK HTML 58269 bytes | SB0264S01 (2024) amended | 090-sb0264s01-2024-amended.md
+- 091 | OK PDF 60665 bytes (truncated) | Utah Resource & Infrastructure Housing Capacity Analysis | 091-utah-resource-infrastructure-housing-capacity-analysis.md
+- 092 | OK PDF 17505 bytes | Utah Transportation Commission minutes May 15 2026 | 092-utah-transportation-commission-minutes-may-15-2026.md
+- 093 | OK PDF 60488 bytes (truncated) | Utah's Land Ownership Legacy Jul 2025 | 093-utah-s-land-ownership-legacy-jul-2025.md
+- 094 | OK PDF 721 bytes | What Happens if Housing Costs Too Much (ULUI deck) | 094-what-happens-if-housing-costs-too-much-ului-deck.md
+- 095 | OK HTML 22665 bytes | Who would benefit from a Utah gondola — Deseret News | 095-who-would-benefit-from-a-utah-gondola-deseret-news.md, final URL charset=utf-8 https://deseretnews-deseretnews-prod.web.arc-cdn.net/utah/2021/7/14/22555839/salt-lake-gondola-who-would-profit-with-new-way-to-ski-resorts-little-cottonwood-canyon-traffic/
+
+Totals: 58 fetched/on shelf, 4 skipped, 4 failed, of 66 numbered sources (95 notebook sources; #1-29 no URL by design, #30-95 fetched).
