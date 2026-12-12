@@ -8,11 +8,11 @@
   ],
   "directory": "bridge",
   "label": "the Legislative Bridge notebook",
-  "note": "Docket plus bridge summaries: AI in Utah Education, Utah Homelessness, Utah Land Use, Utah Tax Policy (all Dec 10; Dec 6 tax summary superseded). Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
+  "note": "Docket plus bridge summaries: AI in Utah Education, Utah Homelessness, Utah Land Use, Utah Tax Policy (all Dec 10; Dec 6 tax summary superseded), Utah Nuclear and Data Futures (Dec 11). Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
   "role": "router",
-  "source_count": 6,
-  "synced": "2026-12-10",
-  "synced_count": 6
+  "source_count": 7,
+  "synced": "2026-12-11",
+  "synced_count": 7
  },
  "ai_education": {
   "aliases": [
@@ -72,11 +72,11 @@
   ],
   "directory": "nuclear_data",
   "label": "the Utah's Nuclear and Data Futures notebook",
-  "note": "Not loaded yet: originals await the export pass.",
+  "note": "44 of 50 URL-bearing originals synced Dec 11, 2026 (55 panel sources; 5 in-house excluded by design, duplicate 35/36 MIDA Stratos fetched once). Gaps: WVC letter of intent + meeting page too little text (18, 29), Box Elder Resolution 26-11 scanned PDF no text (21), Contrary Valar JS shell (32), GAIN/INL 403 Cloudflare (48). USGS water (40) landed; Utah Code 54-26 rescued via embedded current-version file. Bridge summary: bridge/bridge-summary-nuclear-data-2026-12-11.md.",
   "role": "topic",
-  "source_count": null,
-  "synced": null,
-  "synced_count": 0
+  "source_count": 55,
+  "synced": "2026-12-11",
+  "synced_count": 44
  },
  "space_futures": {
   "aliases": [
