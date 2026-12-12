@@ -8,11 +8,11 @@
   ],
   "directory": "bridge",
   "label": "the Legislative Bridge notebook",
-  "note": "Docket plus bridge summaries: AI in Utah Education, Utah Homelessness, Utah Land Use, Utah Tax Policy (all Dec 10; Dec 6 tax summary superseded), Utah Nuclear and Data Futures (Dec 11). Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
+  "note": "Docket plus bridge summaries: AI in Utah Education, Utah Homelessness, Utah Land Use, Utah Tax Policy (all Dec 10; Dec 6 tax summary superseded), Utah Nuclear and Data Futures, Utah Space Futures (Dec 11). Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
   "role": "router",
-  "source_count": 7,
+  "source_count": 8,
   "synced": "2026-12-11",
-  "synced_count": 7
+  "synced_count": 8
  },
  "ai_education": {
   "aliases": [
@@ -86,11 +86,11 @@
   ],
   "directory": "space_futures",
   "label": "the Utah Space Futures notebook",
-  "note": "Not loaded yet: originals await the export pass.",
+  "note": "23 of 25 URL-bearing originals synced Dec 11, 2026 (28 panel items; 1-3 notes/pasted essay excluded by design). Gaps: Water Rights a55167 print page too little text (4), FOGSL protest letter PDF no text layer (14). Utah Code 73-3-8 rescued via current-version file. Bridge summary: bridge/bridge-summary-space-futures-2026-12-11.md.",
   "role": "topic",
-  "source_count": null,
-  "synced": null,
-  "synced_count": 0
+  "source_count": 28,
+  "synced": "2026-12-11",
+  "synced_count": 23
  },
  "homelessness": {
   "aliases": [
