@@ -1,0 +1,77 @@
+# Mark Twain — fetch log (2026-12-20)
+
+Shelf: knowledge/twain/ — originals fetched from Project Gutenberg per the Nov 5, 2026 Collected Works manifest (Batches A–E) plus Letters from the Earth from the local file. Skips are honest: no content was fabricated for a failed fetch.
+
+- 001 | OK TXT 425033 bytes | The Adventures of Tom Sawyer | 001-the-adventures-of-tom-sawyer.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/74/pg74.txt
+- 002 | OK TXT 610027 bytes | Adventures of Huckleberry Finn | 002-adventures-of-huckleberry-finn.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/76/pg76.txt
+- 003 | OK TXT 423303 bytes | The Prince and the Pauper | 003-the-prince-and-the-pauper.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/1837/pg1837.txt
+- 004 | OK TXT 668110 bytes | A Connecticut Yankee in King Arthur's Court | 004-a-connecticut-yankee-in-king-arthur-s-court.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/86/pg86.txt
+- 005 | OK TXT 917093 bytes | The Gilded Age: A Tale of Today | 005-the-gilded-age-a-tale-of-today.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3178/pg3178.txt
+- 006 | OK TXT 394069 bytes | The American Claimant | 006-the-american-claimant.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3179/pg3179.txt
+- 007 | OK TXT 314266 bytes | The Tragedy of Pudd'nhead Wilson | 007-the-tragedy-of-pudd-nhead-wilson.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/102/pg102.txt
+- 008 | OK TXT 141170 bytes | Those Extraordinary Twins | 008-those-extraordinary-twins.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3185/pg3185.txt
+- 009 | OK TXT 455163 bytes | Personal Recollections of Joan of Arc, Volume 1 | 009-personal-recollections-of-joan-of-arc-volume-1.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2874/pg2874.txt
+- 010 | OK TXT 411616 bytes | Personal Recollections of Joan of Arc, Volume 2 | 010-personal-recollections-of-joan-of-arc-volume-2.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2875/pg2875.txt
+- 011 | OK TXT 200227 bytes | Tom Sawyer Abroad | 011-tom-sawyer-abroad.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/91/pg91.txt
+- 012 | OK TXT 144893 bytes | Tom Sawyer, Detective | 012-tom-sawyer-detective.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/93/pg93.txt
+- 013 | OK TXT 222589 bytes | The Mysterious Stranger: A Romance | 013-the-mysterious-stranger-a-romance.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/50109/pg50109.txt
+- 014 | OK TXT 244492 bytes | The Mysterious Stranger, and Other Stories | 014-the-mysterious-stranger-and-other-stories.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3186/pg3186.txt
+- 015 | OK TXT 126339 bytes | A Double Barrelled Detective Story | 015-a-double-barrelled-detective-story.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3180/pg3180.txt
+- 016 | OK TXT 119214 bytes | A Horse's Tale | 016-a-horse-s-tale.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/1086/pg1086.txt
+- 017 | OK TXT 42331 bytes | A Dog's Tale | 017-a-dog-s-tale.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3174/pg3174.txt
+- 018 | OK TXT 546173 bytes | The $30,000 Bequest, and Other Stories | 018-the-30-000-bequest-and-other-stories.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/142/pg142.txt
+- 019 | OK TXT 707894 bytes | The Man That Corrupted Hadleyburg, and Other Stories | 019-the-man-that-corrupted-hadleyburg-and-other-stories.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3251/pg3251.txt
+- 020 | OK TXT 60554 bytes | The Stolen White Elephant | 020-the-stolen-white-elephant.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3181/pg3181.txt
+- 021 | OK TXT 190991 bytes | Alonzo Fitz, and Other Stories | 021-alonzo-fitz-and-other-stories.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3184/pg3184.txt
+- 022 | OK TXT 235940 bytes | Merry Tales | 022-merry-tales.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/60900/pg60900.txt
+- 023 | OK TXT 117901 bytes | The Curious Republic of Gondour, and Other Whimsical Sketches | 023-the-curious-republic-of-gondour-and-other-whimsical-sketches.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3192/pg3192.txt
+- 024 | OK TXT 576691 bytes | Sketches New and Old | 024-sketches-new-and-old.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3189/pg3189.txt
+- 025 | OK TXT 1130130 bytes | The Innocents Abroad | 025-the-innocents-abroad.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3176/pg3176.txt
+- 026 | OK TXT 976844 bytes | Roughing It | 026-roughing-it.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3177/pg3177.txt
+- 027 | OK TXT 904168 bytes | A Tramp Abroad | 027-a-tramp-abroad.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/119/pg119.txt
+- 028 | OK TXT 828146 bytes | Life on the Mississippi | 028-life-on-the-mississippi.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/245/pg245.txt
+- 029 | OK TXT 1105814 bytes | Following the Equator: A Journey Around the World | 029-following-the-equator-a-journey-around-the-world.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2895/pg2895.txt
+- 030 | OK TXT 111018 bytes | Some Rambling Notes of an Idle Excursion | 030-some-rambling-notes-of-an-idle-excursion.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3182/pg3182.txt
+- 031 | OK TXT 53872 bytes | Goldsmith's Friend Abroad Again | 031-goldsmith-s-friend-abroad-again.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3191/pg3191.txt
+- 032 | OK TXT 556463 bytes | What Is Man? and Other Essays | 032-what-is-man-and-other-essays.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/70/pg70.txt
+- 033 | OK TXT 59160 bytes | How to Tell a Story, and Other Essays | 033-how-to-tell-a-story-and-other-essays.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3250/pg3250.txt
+- 034 | OK TXT 529512 bytes | Mark Twain's Speeches | 034-mark-twain-s-speeches.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3188/pg3188.txt
+- 035 | OK TXT 368351 bytes | Christian Science | 035-christian-science.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3187/pg3187.txt
+- 036 | OK TXT 143785 bytes | Is Shakespeare Dead? | 036-is-shakespeare-dead.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2431/pg2431.txt
+- 037 | OK TXT 668778 bytes | Europe and Elsewhere | 037-europe-and-elsewhere.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/68604/pg68604.txt
+- 038 | OK TXT 76206 bytes | Editorial Wild Oats | 038-editorial-wild-oats.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/19484/pg19484.txt
+- 039 | OK TXT 111505 bytes | In Defence of Harriet Shelley | 039-in-defence-of-harriet-shelley.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3171/pg3171.txt
+- 040 | OK TXT 81237 bytes | Essays on Paul Bourget | 040-essays-on-paul-bourget.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3173/pg3173.txt
+- 041 | OK TXT 48243 bytes | Fenimore Cooper's Literary Offences | 041-fenimore-cooper-s-literary-offences.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3172/pg3172.txt
+- 042 | OK TXT 47842 bytes | To the Person Sitting in Darkness | 042-to-the-person-sitting-in-darkness.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/62636/pg62636.txt
+- 043 | OK TXT 98064 bytes | King Leopold's Soliloquy | 043-king-leopold-s-soliloquy.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/62739/pg62739.txt
+- 044 | OK TXT 62475 bytes | The Treaty with China, Its Provisions Explained | 044-the-treaty-with-china-its-provisions-explained.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/33077/pg33077.txt
+- 045 | OK TXT 87405 bytes | 1601: Conversation as It Was by the Social Fireside in the Time of the Tudors | 045-1601-conversation-as-it-was-by-the-social-fireside-in-the-ti.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3190/pg3190.txt
+- 046 | SKIPPED (no text edition) | The Awful German Language | Gutenberg #20595 is an audio-only record with no plain-text edition; the essay itself is Appendix D of A Tramp Abroad (source 27) and is present on the shelf inside that text.
+- 047 | OK TXT 387639 bytes | The £1,000,000 Bank-Note, and Other New Stories | 047-the-1-000-000-bank-note-and-other-new-stories.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/61522/pg61522.txt
+- 048 | OK TXT 55312 bytes | The Facts Concerning the Recent Carnival of Crime in Connecticut | 048-the-facts-concerning-the-recent-carnival-of-crime-in-connect.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3183/pg3183.txt
+- 049 | OK TXT 32133 bytes | On the Decay of the Art of Lying | 049-on-the-decay-of-the-art-of-lying.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2572/pg2572.txt
+- 050 | OK TXT 627588 bytes | Chapters from My Autobiography | 050-chapters-from-my-autobiography.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/19987/pg19987.txt
+- 051 | OK TXT 47245 bytes | Mark Twain's Burlesque Autobiography | 051-mark-twain-s-burlesque-autobiography.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3175/pg3175.txt
+- 052 | OK TXT 53989 bytes | Eve's Diary, Complete | 052-eve-s-diary-complete.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/8525/pg8525.txt
+- 053 | OK TXT 42578 bytes | Extracts from Adam's Diary | 053-extracts-from-adam-s-diary.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/1892/pg1892.txt
+- 054 | OK TXT 103824 bytes | Extract from Captain Stormfield's Visit to Heaven | 054-extract-from-captain-stormfield-s-visit-to-heaven.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/1044/pg1044.txt
+- 055 | OK TXT 268167 bytes | Mark Twain's Letters, Volume 1: 1853-1866 | 055-mark-twain-s-letters-volume-1-1853-1866.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3193/pg3193.txt
+- 056 | OK TXT 291354 bytes | Mark Twain's Letters, Volume 2: 1867-1875 | 056-mark-twain-s-letters-volume-2-1867-1875.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3194/pg3194.txt
+- 057 | OK TXT 396049 bytes | Mark Twain's Letters, Volume 3: 1876-1885 | 057-mark-twain-s-letters-volume-3-1876-1885.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3195/pg3195.txt
+- 058 | OK TXT 473773 bytes | Mark Twain's Letters, Volume 4: 1886-1900 | 058-mark-twain-s-letters-volume-4-1886-1900.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3196/pg3196.txt
+- 059 | OK TXT 209355 bytes | Mark Twain's Letters, Volume 5: 1901-1906 | 059-mark-twain-s-letters-volume-5-1901-1906.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3197/pg3197.txt
+- 060 | OK TXT 96490 bytes | Mark Twain's Letters, Volume 6: 1907-1910 | 060-mark-twain-s-letters-volume-6-1907-1910.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3198/pg3198.txt
+- 061 | OK TXT 21526 bytes | The Works of Mark Twain: An Index of All Project Gutenberg Editions | 061-the-works-of-mark-twain-an-index-of-all-project-gutenberg-ed.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/28803/pg28803.txt
+- 062 | OK TXT 133244 bytes | English as She Is Taught | 062-english-as-she-is-taught.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/61212/pg61212.txt
+- 063 | OK TXT 368490 bytes | Moments with Mark Twain | 063-moments-with-mark-twain.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/61338/pg61338.txt
+- 064 | OK TXT 519571 bytes | Mark Twain: A Biography, Vol. I, Part 1: 1835-1866 (Albert Bigelow Paine) | 064-mark-twain-a-biography-vol-i-part-1-1835-1866-albert-bigelow.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2982/pg2982.txt
+- 065 | OK TXT 486024 bytes | Mark Twain: A Biography, Vol. I, Part 2: 1866-1875 (Albert Bigelow Paine) | 065-mark-twain-a-biography-vol-i-part-2-1866-1875-albert-bigelow.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2983/pg2983.txt
+- 066 | OK TXT 507861 bytes | Mark Twain: A Biography, Vol. II, Part 1: 1875-1886 (Albert Bigelow Paine) | 066-mark-twain-a-biography-vol-ii-part-1-1875-1886-albert-bigelo.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2984/pg2984.txt
+- 067 | OK TXT 498725 bytes | Mark Twain: A Biography, Vol. II, Part 2: 1886-1900 (Albert Bigelow Paine) | 067-mark-twain-a-biography-vol-ii-part-2-1886-1900-albert-bigelo.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2985/pg2985.txt
+- 068 | OK TXT 481943 bytes | Mark Twain: A Biography, Vol. III, Part 1: 1900-1907 (Albert Bigelow Paine) | 068-mark-twain-a-biography-vol-iii-part-1-1900-1907-albert-bigel.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2986/pg2986.txt
+- 069 | OK TXT 554894 bytes | Mark Twain: A Biography, Vol. III, Part 2: 1907-1910 (Albert Bigelow Paine) | 069-mark-twain-a-biography-vol-iii-part-2-1907-1910-albert-bigel.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/2987/pg2987.txt
+- 070 | OK TXT 167782 bytes | My Mark Twain (William Dean Howells) | 070-my-mark-twain-william-dean-howells.md, final URL charset=utf-8 https://www.gutenberg.org/cache/epub/3390/pg3390.txt
+- 071 | OK LOCAL 108345 bytes | Letters from the Earth | 071-letters-from-the-earth.md
+
+Totals: 70 fetched/on shelf, 1 skipped, 0 failed, of 71 numbered sources (71 notebook sources; #46 has no text edition by design, #71 is the local Letters from the Earth file).

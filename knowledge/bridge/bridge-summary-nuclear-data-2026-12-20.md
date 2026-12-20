@@ -1,17 +1,31 @@
-# Bridge summary — Utah's Nuclear and Data Futures (Dec 11, 2026)
+# Bridge summary — Utah's Nuclear and Data Futures (Dec 20, 2026)
 
 Jessie-compiled summary for the Legislative Bridge router. This is a
 summary, not a source. Original documents live on the Nuclear and
 Data Futures shelf (knowledge/nuclear_data/); cite those, never
 this file.
+Supersedes bridge-summary-nuclear-data-2026-12-11.md.
 
 ## Shelf state
 
-- Notebook: Utah's Nuclear Bet / Nuclear and Data Futures, 55
-  sources in the NotebookLM panel (enumerated Dec 11, 2026).
+- Notebook: Utah's Nuclear Bet / Nuclear and Data Futures, 60
+  sources in the NotebookLM panel (55 enumerated Dec 11, 2026;
+  five Valar Atomics / Ward 250 sources added Dec 19, 2026,
+  imports clean).
+- The Dec 19 additions: Valar Atomics' Dec 17, 2026 announcement
+  (DOE authorization for unrestricted operations of Ward 250),
+  DOE categorical exclusion DOE-ID-26-005, DOE's June 18, 2026
+  criticality release, the Carbon County planning notice for the
+  Nov 12, 2026 Raceway Energy Campus permit meeting, and POWER
+  magazine's Dec 17, 2026 reporting.
 - Synced to the twin's shelf Dec 11, 2026: 44 originals of 50
   URL-bearing sources (duplicate sources 35/36, MIDA Stratos,
-  fetched once as 35).
+  fetched once as 35). The five Dec 19 panel sources are NOT yet
+  synced to this shelf — the twin cannot quote them from here.
+- Published from this notebook Dec 19, 2026: the audio "Testing
+  Utah's Nuclear AI Milestone" (11:21), generated from all 60
+  sources and posted to Latest Publications on the briefing
+  dashboard — a publication, not a shelf document.
 - Not synced: sources 1, 2, 34, 38, 39 by design (in-house .md
   summaries — summaries are not sources); 18 West Valley City
   letter of intent (OnBase, too little text); 21 Box Elder
@@ -46,6 +60,8 @@ this file.
   contenders (27), DOE Fuel Line Pilot Program and selections
   (6, 7), HEAL Utah risk statements (42, 52), Valar Atomics via
   Utah Energy Lab (53), IEEFA SMR cost/schedule critique (33).
+  Ward 250's Dec 2026 milestone is in the panel and the published
+  audio, not yet on this shelf (see Shelf state).
 - Uranium and legacy: Energy Fuels White Mesa mill and DEQ pages
   (8, 9, 55), Protect White Mesa and Grand Canyon Trust (19, 54),
   Bears Ears Coalition threats (41), DISA Lisbon Valley mill MOU
@@ -73,6 +89,18 @@ this file.
   on the shelf; attribute claims to them, do not launder them
   into neutral fact.
 - Capacity figures: West Valley DataBank is 60–72 MW, not 90 MW.
+- Ward 250: the Dec 17, 2026 DOE authorization covers unrestricted
+  operations within the reactor's approved safety basis — it is
+  NOT an NRC commercial operating license. Ward 250 is a
+  100 kW thermal (250 kW for one hour) helium-cooled research
+  reactor on a 24-month DOE mission at the Utah San Rafael
+  Energy Research Center in Emery County. The commercial campus
+  near Price (about 640 acres of state trust land, 50-year
+  lease) holds a Carbon County conditional use permit
+  (Nov 12, 2026) but has no construction start, no customer
+  agreements, and no NRC construction permit; the 30 MW
+  waterless AI factory Valar and NVIDIA describe is still
+  "exploring," with no announced timeline.
 
 ## Routing
 

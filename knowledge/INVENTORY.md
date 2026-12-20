@@ -66,6 +66,31 @@ Steve's Google Drive and in the NotebookLM notebooks themselves.
 - **Utah Homelessness** (`homelessness/`) — the Niederhauser
   notebook, 32 sources / 38 items. Nothing local.
 
+## STAGED ADDENDUM — Dec 20, 2026 build (draft, not deployed)
+
+- **Mark Twain — The Collected Works** (`twain/`) — NEW shelf,
+  synced in this build: registry entry added (71 originals in the
+  NotebookLM notebook, c28e6f4c); corpus fetched Dec 20, 2026 —
+  70 numbered .md files in `twain/`, 4,071,100 words (Twain's own
+  works 3,512,860; the Paine and Howells biographies 558,240).
+  registry.json: synced_count 70, synced 2026-12-20. The one
+  numbered source without its own file, #46 The Awful German
+  Language, has no text edition anywhere (Gutenberg #20595 is
+  audio-only); its full text is Appendix D of A Tramp Abroad
+  (027) and rides the shelf inside that file.
+- **Legislative Bridge** (`bridge/`) — already a shelf (registry:
+  8 of 8, synced Dec 20, 2026, role router). This build's Bridge
+  REFRESH is staged with it: the docket is the Dec 19, 2026
+  edition (220 numbered items), and the AI in Utah Education and
+  Nuclear and Data Futures summaries are refreshed to Dec 20,
+  2026, superseding the Dec 10/11 ones; no new registry entry.
+- **Staleness warning:** the body of this inventory above still
+  describes the Dec 9–10, 2026 state (Bridge seed only, topic
+  shelves empty). registry.json — the loader's actual manifest —
+  shows all six topic shelves synced Dec 10–11, 2026 with the
+  counts recorded there. This file needs a full rewrite against
+  the registry at assembly time; trust registry.json until then.
+
 ## Sync rule (Jessie's duty, from the spec)
 
 When a notebook's sources change, refresh the twin's copy in the

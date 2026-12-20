@@ -8,10 +8,10 @@
   ],
   "directory": "bridge",
   "label": "the Legislative Bridge notebook",
-  "note": "Docket plus bridge summaries: AI in Utah Education, Utah Homelessness, Utah Land Use, Utah Tax Policy (all Dec 10; Dec 6 tax summary superseded), Utah Nuclear and Data Futures, Utah Space Futures (Dec 11). Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
+  "note": "Docket (Dec 19, 2026 edition: 220 numbered items — 132 House, 76 Senate, 12 resolutions; 54 in Mount Olympus categories) plus bridge summaries: AI in Utah Education and Utah Nuclear and Data Futures refreshed Dec 20, 2026; Utah Homelessness, Utah Land Use, Utah Tax Policy Dec 10 (Dec 6 tax summary superseded); Utah Space Futures Dec 11. Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
   "role": "router",
   "source_count": 8,
-  "synced": "2026-12-11",
+  "synced": "2026-12-20",
   "synced_count": 8
  },
  "ai_education": {
@@ -105,5 +105,20 @@
   "source_count": 32,
   "synced": "2026-12-10",
   "synced_count": 21
+ },
+ "twain": {
+  "aliases": [
+   "twain",
+   "mark twain",
+   "samuel clemens",
+   "clemens"
+  ],
+  "directory": "twain",
+  "label": "the Mark Twain — The Collected Works notebook",
+  "note": "70 of 71 originals synced Dec 20, 2026 — 4,071,100 words on the shelf (Twain's own works 3,512,860; the Paine and Howells biographies 558,240). The one gap is covered, not missing: #46 The Awful German Language has no standalone text edition (Gutenberg #20595 is audio-only); the essay's full text rides the shelf as Appendix D of A Tramp Abroad (027). Public-domain texts (Project Gutenberg and open sources), the same shelf the Meet Mark Twain notebook (c28e6f4c) is built from. The twin answers AS Jessie, quoting Twain from the record — she does not perform Twain; callers who want Twain himself get the Meet Mark Twain page.",
+  "role": "topic",
+  "source_count": 71,
+  "synced": "2026-12-20",
+  "synced_count": 70
  }
 }

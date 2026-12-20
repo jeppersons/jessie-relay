@@ -25,6 +25,12 @@ No network, no credentials. Proves:
 8. topic="all": Bridge passages rank before topic-shelf passages,
    every passage carries its notebook label for citation, and
    empty shelves are named honestly as not loaded.
+
+Dec 20, 2026 build: step 4 routes "mark twain" to the new twain
+shelf, and step 7's registry set grows to eight entries (the
+twain shelf, 70 of 71 originals synced Dec 20, 2026). Steps 1
+and 9 still carry their Phase 1 seed-era expectations — see
+PUSH-READY.md; they predate the Dec 10-11, 2026 shelf syncs.
 """
 
 import json
@@ -88,6 +94,8 @@ def main():
         "nuclear": "nuclear_data",
         "space futures": "space_futures",
         "homelessness": "homelessness",
+        "mark twain": "twain",
+        "Twain": "twain",
     }
     for raw, expected in cases.items():
         assert notebook.resolve_topic(raw) == expected, (raw, expected)
@@ -145,9 +153,12 @@ def main():
     registry = notebook.topics()
     assert set(registry) == {
         "bridge", "ai_education", "land_use", "tax_policy",
-        "nuclear_data", "space_futures", "homelessness",
+        "nuclear_data", "space_futures", "homelessness", "twain",
     }, registry.keys()
     assert registry["bridge"]["role"] == "router"
+    assert registry["twain"]["source_count"] == 71
+    assert registry["twain"]["synced_count"] == 70
+    assert registry["twain"]["synced"] == "2026-12-20"
     assert registry["ai_education"]["synced_count"] == 1
     assert registry["land_use"]["synced"] is None
     desc = notebook.TOOL_DEFINITIONS[0]["description"]

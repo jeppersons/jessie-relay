@@ -1,13 +1,16 @@
-# Bridge summary — AI in Utah Education (Dec 10, 2026)
+# Bridge summary — AI in Utah Education (Dec 20, 2026)
 
 Jessie-compiled summary for the Legislative Bridge router. This is a
 summary, not a source. Original documents live on the AI in Utah
 Education shelf (knowledge/ai_education/); cite those, never this file.
+Supersedes bridge-summary-ai-education-2026-12-10.md.
 
 ## Shelf state
 
-- Notebook: AI in Utah Education, 121 sources in NotebookLM.
-- Synced to the twin's shelf Dec 10, 2026: 72 originals.
+- Notebook: AI in Utah Education, 121 sources in NotebookLM
+  (panel count as of Dec 10, 2026; not re-verified).
+- Synced to the twin's shelf Dec 10, 2026: 72 originals. No new
+  sync to this shelf since.
 - Not synced: 30 fetch failures (20 UNESCO unesdoc bot-blocked —
   Steve's call Dec 10: UNESCO is out of the picture except for
   comparing Utah's system to other systems; Taylor & Francis,
@@ -18,6 +21,10 @@ Education shelf (knowledge/ai_education/); cite those, never this file.
   study, NBER WP 35620, whose URL was never captured).
 - A UNESCO question will not be answered from UNESCO documents on
   this shelf; say so rather than substituting another document.
+- Published from this notebook Dec 17, 2026: podcast Episode 2,
+  "Inside Utah's Classroom AI Mandate," posted on the Utah AI
+  Education page (mtolympusproject.org/utah-ai-education/) — a
+  publication, not a shelf document.
 
 ## What the shelf covers
 
@@ -44,6 +51,21 @@ Education shelf (knowledge/ai_education/); cite those, never this file.
 - Utah reporting: KUER and KSL on students wanting a say in
   classroom AI rules, Cox executive order release, Utah homeschool
   requirements, UEN PDTV/software pages.
+- Implementation, tracked in the docket on the Bridge shelf:
+  H.B. 273 requires every LEA to adopt the state model policy —
+  including the AI use policy — or a compliant local version
+  before July 1, 2027, and submit the adopted policy to the
+  State Board. The Board approved the model policy Nov 5, 2026;
+  as of Dec 20, 2026, daily checks have found no separate
+  posting of it on the Board's website, past the Dec 1, 2026
+  statutory posting deadline. The R277-334 amendment
+  implementing H.B. 273 (Utah Bulletin 2026-23) takes public
+  comments until Dec 31, 2026. The 2027 filings are tracked in
+  the docket, not in this notebook yet: S.B. 64 (the S.B. 322
+  sandbox refile), S.C.R. 3 (urges a state AI policy framework
+  for public education and LEA AI policies by Jan 1, 2028),
+  H.B. 54 (AI Policy Act sunset extension to 2037), and the
+  student-data items H.B. 77, S.B. 58, and S.C.R. 2.
 
 ## Routing
 
@@ -51,4 +73,6 @@ Questions about AI in Utah schools, HB 273, R277-334, the Moonshot
 program, or USBE AI policy route to the AI in Utah Education shelf.
 Cross-state comparisons (Ohio, Maryland, Idaho, California, Florida)
 are on the shelf. International/UNESCO comparisons are largely NOT
-on the shelf (see gaps above).
+on the shelf (see gaps above). 2027-session bill status (S.B. 64,
+S.C.R. 3, H.B. 54, the student-data bills) lives in the docket on
+the Bridge shelf.

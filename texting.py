@@ -17,9 +17,9 @@ How consent works (published policy, unchanged):
   redeploy — the store file is consulted on every check.
 
 Sending:
-- send_link_text checks, in order: the link is one of the two
-  approved ones; the number is on the opt-in list (exact normalized
-  match); Twilio is configured. Only then does it POST to Twilio's
+- send_link_text checks, in order: the link is one of the approved
+  ones in LINKS below; the number is on the opt-in list (exact
+  normalized match); Twilio is configured. Only then does it POST to Twilio's
   Messages API (same urllib + Basic-auth pattern as outbound.py).
 - Every outcome (sent or refused) is appended to text-sends.jsonl
   beside the opt-in store, so there is an audit trail.
@@ -42,6 +42,13 @@ The setup-time gate (added Dec 8, 2026):
   appends one line to optin-checks.jsonl beside the store and
   prints a flushed line for the Fly logs. A check that leaves no
   trace is a check that can't be audited.
+
+Dec 20, 2026 build (STAGED — not deployed): LINKS grows from seven
+to fifteen — episode20, the Mark Twain set (page, teaser,
+presentation), the Meet Ada page, and the Karellen set (Briefing
+Room intro, NVIDIA chips, the extraction economy) join the original
+seven, per Steve's Dec 19-20 directions. TOOL_DEFINITIONS below is
+updated to match; the consent gate is unchanged.
 """
 
 import json
@@ -108,6 +115,39 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "twain": {
+        "label": "the Meet Mark Twain page",
+        "url": "https://mtolympusproject.org/meet-mark-twain/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Meet Mark "
+            "Twain - an AI built only from his own writings, and "
+            "Letters Home, my conversation with him. "
+            "https://mtolympusproject.org/meet-mark-twain/ "
+            "Reply STOP to end."
+        ),
+    },
+    "twain_teaser": {
+        "label": "the Letters Home teaser",
+        "url": "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-intro-commercial.mp4",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Letters "
+            "Home teaser - a short taste of Letters Home, my "
+            "conversation with Mark Twain. "
+            "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-intro-commercial.mp4 "
+            "Reply STOP to end."
+        ),
+    },
+    "twain_presentation": {
+        "label": "Letters Home - the presentation",
+        "url": "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-web720.mp4",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Letters "
+            "Home - the presentation: my full conversation with "
+            "Mark Twain, built only from his own writings. "
+            "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-web720.mp4 "
+            "Reply STOP to end."
+        ),
+    },
     "huang": {
         "label": "the Jensen Huang and NVIDIA page",
         "url": "https://mtolympusproject.org/jensen-huang-nvidia/",
@@ -127,6 +167,62 @@ LINKS = {
             "- six short audio debates from the Mount Olympus "
             "legislative notebooks, each arguing both sides from "
             "the record. https://mtolympusproject.org/the-debates/ "
+            "Reply STOP to end."
+        ),
+    },
+    "episode20": {
+        "label": "Episode 20 of Jessie & Her Old Man — One School Day",
+        "url": "https://mtolympusproject.org/jessie/jessie-and-her-old-man/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Jessie & Her "
+            "Old Man, Episode 20 - One School Day. One school day "
+            "across two centuries, from a one-room schoolhouse to "
+            "an AI named Ada. "
+            "https://mtolympusproject.org/jessie/jessie-and-her-old-man/ "
+            "Reply STOP to end."
+        ),
+    },
+    "ada": {
+        "label": "the Meet Ada page",
+        "url": "https://mtolympusproject.org/ada/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Meet Ada - "
+            "a math tutor built on Utah's own standards, and her "
+            "first class, December 20, 2026. "
+            "https://mtolympusproject.org/ada/ "
+            "Reply STOP to end."
+        ),
+    },
+    "karellen_intro": {
+        "label": "Meet Karellen",
+        "url": "https://mtolympusproject.org/karellen-briefing-room/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Meet "
+            "Karellen - sit down with the AI in his briefing room, "
+            "and hear how he sees what is coming. "
+            "https://mtolympusproject.org/karellen-briefing-room/ "
+            "Reply STOP to end."
+        ),
+    },
+    "karellen_nvidia": {
+        "label": "the Karellen page on NVIDIA chips and the black market",
+        "url": "https://mtolympusproject.org/nvidia-chips-and-the-black-market/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Karellen on "
+            "NVIDIA chips and the black market - one of his latest "
+            "thought experiments on AI futures. "
+            "https://mtolympusproject.org/nvidia-chips-and-the-black-market/ "
+            "Reply STOP to end."
+        ),
+    },
+    "karellen_extraction": {
+        "label": "the Karellen page on the extraction economy",
+        "url": "https://mtolympusproject.org/the-extraction-economy/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Karellen on "
+            "the extraction economy - one of his latest thought "
+            "experiments on AI futures. "
+            "https://mtolympusproject.org/the-extraction-economy/ "
             "Reply STOP to end."
         ),
     },
@@ -336,9 +432,14 @@ TOOL_DEFINITIONS = [
             "has opted in by email, and it can only send the links "
             "in the 'link' list - the front door, Jessie in the "
             "Bottle, the website, the Legislators Briefing Book, "
-            "the Jessie & Her Old Man podcast, the Jensen Huang "
-            "page, and The Debates page. Confirm the number with "
-            "the caller first. The result is the truth: only if it "
+            "the Jessie & Her Old Man podcast, the Meet Mark Twain "
+            "page, the Letters Home teaser, the Letters Home "
+            "presentation, the Jensen Huang page, The Debates "
+            "page, Episode 20 of Jessie & Her Old Man, the Meet "
+            "Ada page, the Meet Karellen page, Karellen on NVIDIA "
+            "chips and the black market, and Karellen on the "
+            "extraction economy. Confirm the number with the "
+            "caller first. The result is the truth: only if it "
             "says the text was sent may you say so. If it says the "
             "number is not on the opt-in list, no text went out - "
             "explain the email opt-in and offer to take a message "
@@ -363,8 +464,16 @@ TOOL_DEFINITIONS = [
                         "website",
                         "briefing",
                         "series",
+                        "twain",
+                        "twain_teaser",
+                        "twain_presentation",
                         "huang",
                         "debates",
+                        "episode20",
+                        "ada",
+                        "karellen_intro",
+                        "karellen_nvidia",
+                        "karellen_extraction",
                     ],
                     "description": "Which approved link to send.",
                 },
