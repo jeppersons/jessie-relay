@@ -60,6 +60,14 @@ field has been stored since this module was built, so these are
 rare) is matched on its callback_number, or on caller_name equal
 to the name on the number's opt-in entry. The fallback only ever
 runs behind the same opt-in gate.
+
+Inbound SMS (added Dec 20, 2026): the relay also files TEXTS sent
+to Jessie's number in this same store — see save_inbound_sms at
+the bottom of this module. Until then the relay had no inbound
+SMS endpoint at all, so a text to the number (including the
+natural reply to one of her own outbound link texts) went
+nowhere. Text records carry source="inbound-sms" and land in the
+same GET /messages feed the main Jessie already polls.
 """
 
 import json
@@ -424,3 +432,75 @@ def execute_recall(session, tool_input):
                 ),
             }
         )
+
+
+# ---------------------------------------------------------------------------
+# Inbound SMS (Dec 20, 2026): the text door. Twilio posts every text
+# sent to Jessie's number to POST /sms (registered in tac_app.py,
+# and in app.py for rollback parity); the handler there hands the
+# parsed form fields to save_inbound_sms below. The text is filed
+# in THIS store, in the standard record shape, so the main Jessie's
+# GET /messages poll surfaces text replies alongside voice
+# messages with no new wiring on her side. There is deliberately
+# NO auto-reply: a human reads these, and Steve approves any
+# response.
+# ---------------------------------------------------------------------------
+
+
+class _SmsSession:
+    """The minimal session shape save_message reads (from_number,
+    call_sid) for a text: there is no call, so call_sid is None."""
+
+    def __init__(self, from_number):
+        self.from_number = from_number
+        self.call_sid = None
+
+
+def save_inbound_sms(from_number, body, message_sid=""):
+    """File one inbound text in the phone-message store.
+
+    The record is the standard store shape (see save_message) with
+    source="inbound-sms". caller_name is resolved from the opt-in
+    list when the number is on it — the list is read directly, not
+    through check_optin: this is a name lookup, not a consent
+    decision, and it must not write an opt-in audit line. A number
+    with no entry is filed as "Text message (name not stated)",
+    the text counterpart of the sweep's "Phone caller (name not
+    stated)". callback_number is the sender's own number: for a
+    text, the way back IS the number it came from.
+
+    Returns save_message's result dict. Never raises for ordinary
+    bad input — an empty body or a missing number is a refusal
+    dict, so the webhook can always answer Twilio its empty TwiML.
+    The Twilio MessageSid is accepted for the relay log line; the
+    store's record shape has no field for it and none is added.
+    """
+    raw = (from_number or "").strip()
+    number = texting.canonical(raw)
+    message = (body or "").strip()
+    if not message:
+        return {"ok": False, "error": "empty_message"}
+    if not number and not raw:
+        return {"ok": False, "error": "no_number"}
+    caller_name = ""
+    if number:
+        for entry in texting.list_optins():
+            if entry["number"] == number:
+                caller_name = (entry.get("name") or "").strip()
+                break
+    if not caller_name:
+        caller_name = "Text message (name not stated)"
+    result = save_message(
+        _SmsSession(number or raw),
+        caller_name,
+        message,
+        callback_number=number or raw,
+        source="inbound-sms",
+    )
+    print(
+        "inbound sms: "
+        f"from={number or raw} sid={message_sid or '(none)'} "
+        f"saved={bool(result.get('ok'))}",
+        flush=True,
+    )
+    return result

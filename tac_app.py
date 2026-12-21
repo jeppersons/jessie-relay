@@ -21,11 +21,13 @@ How the work splits:
   opt-in gate, which still runs inside brain.Session.setup — the
   adapter only has to hand setup() the same dict app.py handed it.
 - Our operational endpoints live on the same FastAPI app (TAC's
-  server adopts it): /health, /messages, /optins, /call-me,
+  server adopts it): /health, /messages, /optins, /sms, /call-me,
   /voice-outbound. They are the same handlers app.py served,
   moved, with their PHONE_MSG_TOKEN checks unchanged. TAC's
   signature validation applies to TAC's routes only; these keep
-  their own token auth, exactly as before.
+  their own token auth, exactly as before. The one exception is
+  /sms (added Dec 20, 2026): Twilio's inbound-text webhook cannot
+  present our token, so it carries none — see its handler.
 
 The one real adaptation is OUTBOUND. app.py delivered the
 /call-me brief to the brain as a ConversationRelay <Parameter>:
@@ -366,6 +368,60 @@ async def optins_add(request: Request):
     return {"ok": True, "optin": entry}
 
 
+@ops_app.post("/sms")
+async def inbound_sms(request: Request):
+    """Inbound SMS door (Dec 20, 2026). Twilio posts every text
+    sent to Jessie's number here — the number's Messaging webhook
+    must point at https://jessie-relay.fly.dev/sms (one console
+    step at deploy time; see this patch's DEPLOY-NOTES). Until
+    now the relay had no inbound SMS route at all, so texts to
+    the number — including the natural reply to one of her own
+    outbound link texts — went nowhere.
+
+    The text is filed in the phone-message store via
+    phonemsg.save_inbound_sms (source="inbound-sms"), where the
+    main Jessie's GET /messages poll picks it up like any voice
+    message. The answer to Twilio is an EMPTY TwiML <Response>:
+    no auto-reply, ever — a human reads these, and Steve approves
+    any response. The empty TwiML is returned even when the save
+    fails (the failure is logged): a 5xx would make Twilio retry
+    the webhook and could file the same text twice.
+
+    No token check: Twilio cannot present our PHONE_MSG_TOKEN,
+    and TAC's signature validation covers TAC's routes only, not
+    these ops routes — the same posture as the rest of this
+    surface. The worst a spoofed POST can do is file a junk
+    record a human will read. STOP / START / HELP are NOT
+    intercepted here: Twilio's own opt-out handling at its layer
+    is unchanged, and outbound sends to an opted-out number stay
+    blocked there regardless of what lands in the store.
+    """
+    params = {}
+    try:
+        raw = (await request.body()).decode("utf-8", "replace")
+        for key, values in urllib.parse.parse_qs(raw).items():
+            if values:
+                params[key] = values[0]
+    except Exception:  # noqa: BLE001 - a bad body must not break the door
+        params = {}
+    try:
+        result = phonemsg.save_inbound_sms(
+            params.get("From", ""),
+            params.get("Body", ""),
+            params.get("MessageSid", ""),
+        )
+        if not result.get("ok"):
+            print(
+                f"inbound sms not saved: {result.get('error')}", flush=True
+            )
+    except Exception as exc:  # noqa: BLE001 - the door must always answer Twilio
+        print(f"inbound sms handler failed: {exc}", flush=True)
+    return Response(
+        content='<?xml version="1.0" encoding="UTF-8"?>\n<Response></Response>',
+        media_type="text/xml",
+    )
+
+
 def _relay_twiml(host, greeting):
     """ConversationRelay TwiML for OUTBOUND calls, pointing at
     TAC's /ws socket on this same service. Identical in shape to
@@ -501,7 +557,7 @@ def root():
             "entrypoint": "tac",
             "endpoints": [
                 "/health", "/voice", "/ws", "/messages", "/optins",
-                "/call-me", "/voice-outbound",
+                "/sms", "/call-me", "/voice-outbound",
             ],
         }
     )

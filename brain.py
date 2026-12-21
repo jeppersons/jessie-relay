@@ -68,14 +68,30 @@ MAX_TOOL_ROUNDS = 3
 DENVER = ZoneInfo("America/Denver")
 
 # Deterministic hang-up (Dec 8, 2026). When the caller's utterance
-# IS a sign-off, JessieBrain.reply sets session.end_call and app.py
-# closes the ConversationRelay session with a {"type": "end"} frame
+# IS a sign-off, JessieBrain.reply sets session.end_call and the
+# entrypoint closes the ConversationRelay session (tac_app.py via
+# TAC's pending-handoff "end" frame; app.py with a hand-built one)
 # once her goodbye line has played. Until now she only SAID goodbye
 # (the demo brain even has a goodbye branch) but the end frame was
 # never sent, so the line stayed open until the caller hung up on
 # their own side — Steve, Dec 8: "she says goodbye but she doesn't
 # hang up." Like the opt-in gate, the verdict is computed in code,
 # never left to the model remembering to end the call.
+#
+# Widened Dec 20, 2026 (brain 2026-12-20.2): Steve's Dec 20 test
+# call told her "you can hang up" and she stayed on the line. The
+# exact wording Twilio's transcription handed the detector that
+# night is not in the record, but the net had visible holes a
+# caller can fall through: the bare imperative "sign off" (only
+# "signing off" was listed), "I need to go", "end the call", and
+# ANY sign-off carrying a trailing filler word — "you can hang up
+# now", "I have to go now", "hang up please" — because the old
+# matcher demanded the phrase be the utterance's exact ending.
+# The set below gains the missing phrases, and _is_farewell now
+# also tries the utterance with trailing filler stripped. The
+# safety shape is unchanged: a sign-off must BE the utterance
+# (short, and the phrase at its end) — a long sentence that
+# merely mentions one never ends the call.
 _FAREWELL_EXACT = {
     "bye", "goodbye", "bye bye", "thanks bye", "thank you bye",
     "ok bye", "okay bye", "ok goodbye", "okay goodbye",
@@ -110,6 +126,27 @@ _FAREWELL_EXACT = {
     "gotta run", "i gotta run", "have to run", "i have to run",
     "got to run", "i got to run", "time to go", "i should go",
     "i better go", "let you go", "ill let you go",
+    # Dec 20, 2026 (.2) additions — the holes in the Dec 20 test
+    # call: the bare imperative "sign off", "I need to go", direct
+    # end-the-call phrasings, and more closers people actually use.
+    "sign off", "i need to go", "end the call", "end this call",
+    "hang up now", "i have to hang up", "we can hang up",
+    "nope thats all", "nope that is all", "were done here",
+    "im done here", "all done", "thatll do",
+    "thats all i have", "thats all ive got",
+    "wrap up", "wrap it up", "lets wrap up",
+    "talk to you soon", "see you soon", "see ya",
+}
+
+# Trailing words a caller tacks onto a sign-off ("... now",
+# "... please", "... then", "... okay") that must not defeat the
+# match. _is_farewell retries the utterance with these stripped,
+# one at a time, from the end. Stripping only ever shortens the
+# utterance toward a listed phrase; it cannot turn a long
+# sentence into one (the word caps in _is_farewell still apply).
+_FAREWELL_TRAILING_FILLER = {
+    "now", "please", "then", "ok", "okay", "alright",
+    "thanks", "thank", "you",
 }
 
 
@@ -149,14 +186,35 @@ def _is_farewell(text):
     contains one: an exact closing phrase, or a short utterance
     (five words or fewer) ending in one ('... thanks bye'). Long
     utterances never count — 'that's all I need, and also...' is
-    the caller still talking, not hanging up."""
+    the caller still talking, not hanging up.
+
+    Dec 20, 2026: the utterance is also tried with trailing
+    filler words stripped ('you can hang up NOW', 'hang up
+    PLEASE', 'I have to go NOW' — all sign-offs a caller plainly
+    means, all missed by the exact-ending matcher). The cap
+    loosens by exactly the filler: variants are generated only
+    from utterances of six words or fewer, and the ending-phrase
+    check still demands five or fewer, so 'I will sign off on
+    the form now' (seven words) and 'sign off on the form'
+    (ends in 'form') still never count."""
     t = _norm_utterance(text)
     if not t:
         return False
-    if t in _FAREWELL_EXACT:
-        return True
-    if len(t.split()) <= 5:
-        return any(t.endswith(" " + phrase) for phrase in _FAREWELL_EXACT)
+    words = t.split()
+    if len(words) > 6:
+        return False
+    variants = [t]
+    trimmed = words[:]
+    while len(trimmed) > 1 and trimmed[-1] in _FAREWELL_TRAILING_FILLER:
+        trimmed = trimmed[:-1]
+        variants.append(" ".join(trimmed))
+    for v in variants:
+        if v in _FAREWELL_EXACT:
+            return True
+        if len(v.split()) <= 5 and any(
+            v.endswith(" " + phrase) for phrase in _FAREWELL_EXACT
+        ):
+            return True
     return False
 
 

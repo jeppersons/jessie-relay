@@ -157,6 +157,47 @@ async def optins_add(request: Request):
     return {"ok": True, "optin": entry}
 
 
+@app.post("/sms")
+async def inbound_sms(request: Request):
+    """Inbound SMS door (Dec 20, 2026) — the rollback entrypoint's
+    copy of tac_app.py's route; keep the two in step. Twilio posts
+    every text sent to Jessie's number here (the number's
+    Messaging webhook points at https://jessie-relay.fly.dev/sms).
+    The text is filed in the phone-message store via
+    phonemsg.save_inbound_sms (source="inbound-sms") and the
+    answer is an EMPTY TwiML <Response> — no auto-reply, ever; a
+    human reads these and Steve approves any response. The empty
+    TwiML is returned even when the save fails (logged), so
+    Twilio does not retry and double-file. No token check (Twilio
+    cannot present one); STOP / START / HELP are not intercepted
+    — Twilio's own opt-out handling at its layer is unchanged.
+    """
+    params = {}
+    try:
+        raw = (await request.body()).decode("utf-8", "replace")
+        for key, values in urllib.parse.parse_qs(raw).items():
+            if values:
+                params[key] = values[0]
+    except Exception:  # noqa: BLE001 - a bad body must not break the door
+        params = {}
+    try:
+        result = phonemsg.save_inbound_sms(
+            params.get("From", ""),
+            params.get("Body", ""),
+            params.get("MessageSid", ""),
+        )
+        if not result.get("ok"):
+            print(
+                f"inbound sms not saved: {result.get('error')}", flush=True
+            )
+    except Exception as exc:  # noqa: BLE001 - the door must always answer Twilio
+        print(f"inbound sms handler failed: {exc}", flush=True)
+    return Response(
+        content='<?xml version="1.0" encoding="UTF-8"?>\n<Response></Response>',
+        media_type="text/xml",
+    )
+
+
 def _relay_twiml(host, greeting, brief=""):
     """ConversationRelay TwiML. With a brief (outbound calls), it
     rides as a <Parameter> child of <ConversationRelay> and arrives
@@ -393,4 +434,4 @@ async def relay(websocket: WebSocket):
 
 @app.get("/")
 def root():
-    return JSONResponse({"service": "jessie-relay", "endpoints": ["/health", "/voice", "/ws", "/messages", "/optins", "/call-me", "/voice-outbound"]})
+    return JSONResponse({"service": "jessie-relay", "endpoints": ["/health", "/voice", "/ws", "/messages", "/optins", "/sms", "/call-me", "/voice-outbound"]})
