@@ -139,6 +139,34 @@ parked brief is consumed there and bridged into the session by
 CallSid (TAC never surfaces `<Parameter>`s — see "Agent Connect
 entrypoint") → the same `/ws` + brain loop runs the conversation.
 
+## Inside the brain
+
+The relay's knowledge base lives in `knowledge/`. It is organized as shelves. Each topic shelf holds the source documents of one research notebook, fetched from the documents' own URLs; the fetch log and source-URL list for every shelf are kept in `knowledge-staging/`, so any file can be traced back to the document it came from. `knowledge/INVENTORY.md` is the shelf-by-shelf record; `knowledge/registry.json` is the loader's manifest.
+
+| Shelf | Contents | Files |
+|---|---|---|
+| `bridge/` | Legislative Bridge summaries (one per topic, dated December 22, 2026) and the Utah legislative docket snapshot (December 22, 2026 edition, 227 numbered items) | 8 |
+| `ai_education/` | AI in Utah Education — bills, code sections, State Board rules, studies | 77 |
+| `ecd/` | Utah Economic and Community Development — audits, budgets, incentive reviews, agency reports | 51 |
+| `homelessness/` | Utah Homelessness — bills, the Gardner Institute report, audit and coalition documents | 22 |
+| `land_use/` | Utah Land Use — statutes, court opinions, project-area documents | 63 |
+| `nuclear_data/` | Utah's Nuclear and Data Futures — DOE releases and determinations, code sections, project documents | 52 |
+| `space_futures/` | Utah Space Futures — spaceport, academy, and Stratos project documents | 23 |
+| `tax_policy/` | Utah Tax Policy — code chapters, bill texts, auditor reports | 48 |
+| `twain/` | The works of Mark Twain | 70 |
+
+Total: 414 files, 30,888,554 bytes.
+
+Two shelves are compiled material and are labeled as such wherever they appear. The bridge summaries are written by Jessie from the notebooks they summarize; each carries an "Entities tracked" section naming the agencies, authorities, companies, programs, funds, and bills in its notebook. The docket snapshot is compiled from the bill pages on le.utah.gov: every numbered item of the 2027 General Session carries its sponsors, its status, and a plain-language summary built from the highlighted provisions on its own bill page. Everything else on the shelves is the source document itself.
+
+### How the knowledge base is built and kept current
+
+1. **Home notebooks.** Each topic begins as a research notebook built from primary sources: bill texts, the Utah Code, agency releases, audit reports, court opinions.
+2. **Bridge summaries.** Each notebook produces one dated summary for the Legislative Bridge notebook. A refresh replaces the previous summary; summaries never stack, so the Bridge holds one current summary per topic. Each summary names the entities it tracks, one by one.
+3. **The roster.** The full bill roster is pulled from le.utah.gov: the daily check scans the Legislature's bill list every morning, and the docket snapshot in the bridge shelf is rebuilt from the bill pages, item by item.
+4. **The dashboard.** The legislative dashboard is refreshed from the same daily check — news at 5:00 AM, bills and hearings at 5:30 AM, Mountain Time. The hearings capture takes every hearing the Legislature has posted, with no forward cutoff.
+5. **The phone.** The same shelves are what the phone twin searches when it answers a call. A caller who asks what a bill does, who sponsors it, or what an authority is gets an answer drawn from these files, with the source named.
+
 ## Fly.io interface
 
 The service runs as one Fly app (`jessie-relay`,
