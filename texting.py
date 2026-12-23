@@ -49,6 +49,11 @@ presentation), the Meet Ada page, and the Karellen set (Briefing
 Room intro, NVIDIA chips, the extraction economy) join the original
 seven, per Steve's Dec 19-20 directions. TOOL_DEFINITIONS below is
 updated to match; the consent gate is unchanged.
+
+Dec 22, 2026: LINKS grows to sixteen — dashboard, the Legislative
+Briefing Dashboard, joins at Steve's direction ("definitely we need
+to be able to send out the dashboard link"). TOOL_DEFINITIONS below
+is updated to match; the consent gate is unchanged.
 """
 
 import json
@@ -102,6 +107,18 @@ LINKS = {
             "Briefing Book - briefings for Utah legislators from the "
             "Mount Olympus Project. "
             "https://mtolympusproject.org/legislative-briefing/ "
+            "Reply STOP to end."
+        ),
+    },
+    "dashboard": {
+        "label": "the Legislative Briefing Dashboard",
+        "url": "https://karellen.mtolympusproject.org/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Legislative "
+            "Briefing Dashboard - the living docket of the 2027 Utah "
+            "legislative session: the bills, the categories, and the "
+            "hearings, refreshed every morning. "
+            "https://karellen.mtolympusproject.org/ "
             "Reply STOP to end."
         ),
     },
@@ -432,7 +449,8 @@ TOOL_DEFINITIONS = [
             "has opted in by email, and it can only send the links "
             "in the 'link' list - the front door, Jessie in the "
             "Bottle, the website, the Legislators Briefing Book, "
-            "the Jessie & Her Old Man podcast, the Meet Mark Twain "
+            "the Legislative Briefing Dashboard, the Jessie & Her "
+            "Old Man podcast, the Meet Mark Twain "
             "page, the Letters Home teaser, the Letters Home "
             "presentation, the Jensen Huang page, The Debates "
             "page, Episode 20 of Jessie & Her Old Man, the Meet "
@@ -463,6 +481,7 @@ TOOL_DEFINITIONS = [
                         "bottle",
                         "website",
                         "briefing",
+                        "dashboard",
                         "series",
                         "twain",
                         "twain_teaser",
