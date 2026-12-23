@@ -1,7 +1,6 @@
 # Knowledge Inventory — Jessie's shelves
 
-**DRAFT — staged December 22, 2026, as the replacement for `knowledge/INVENTORY.md`. Not yet pushed.**
-**Counts below were counted from the staged package files on December 22, 2026 (live repo counts via the GitHub API tree, plus the Track A and Track B staging folders). They describe the shelves as they will stand after this package is pushed. Until the push lands, the live `INVENTORY.md` and `registry.json` describe the older state.**
+**Counts verified December 22, 2026, after the knowledge-base rebuild push: 414 files across 9 shelves. Live synced counts are also carried in `registry.json`.**
 
 ## How the shelves are built
 
