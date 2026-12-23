@@ -54,6 +54,12 @@ Dec 22, 2026: LINKS grows to sixteen — dashboard, the Legislative
 Briefing Dashboard, joins at Steve's direction ("definitely we need
 to be able to send out the dashboard link"). TOOL_DEFINITIONS below
 is updated to match; the consent gate is unchanged.
+
+Dec 23, 2026: LINKS grows to twenty-three — the seven notebook
+landing pages join at Steve's direction: ai_education, land_use,
+tax_policy, nuclear_data, space_futures, homelessness, and ecd.
+TOOL_DEFINITIONS below is updated to match; the consent gate is
+unchanged.
 """
 
 import json
@@ -119,6 +125,83 @@ LINKS = {
             "legislative session: the bills, the categories, and the "
             "hearings, refreshed every morning. "
             "https://karellen.mtolympusproject.org/ "
+            "Reply STOP to end."
+        ),
+    },
+    "ai_education": {
+        "label": "the AI in Utah Education notebook page",
+        "url": "https://mtolympusproject.org/utah-ai-education/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: AI in Utah "
+            "Education - the notebook on Utah's classroom AI rules, "
+            "from the primary sources. "
+            "https://mtolympusproject.org/utah-ai-education/ "
+            "Reply STOP to end."
+        ),
+    },
+    "land_use": {
+        "label": "the Utah Land Use notebook page",
+        "url": "https://mtolympusproject.org/utah-land-use/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Utah Land "
+            "Use - the notebook on who decides what Utah land "
+            "becomes. https://mtolympusproject.org/utah-land-use/ "
+            "Reply STOP to end."
+        ),
+    },
+    "tax_policy": {
+        "label": "the Utah Tax Policy notebook page",
+        "url": "https://mtolympusproject.org/utah-tax-policy/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Utah Tax "
+            "Policy - the notebook on who pays, who decides, and "
+            "who benefits. "
+            "https://mtolympusproject.org/utah-tax-policy/ "
+            "Reply STOP to end."
+        ),
+    },
+    "nuclear_data": {
+        "label": "the Utah Nuclear and Data Campus Futures notebook page",
+        "url": "https://mtolympusproject.org/utahs-nuclear-data-campus-futures/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Utah's "
+            "Nuclear and Data Campus Futures - the notebook on "
+            "reactors, data centers, and the campuses Utah is "
+            "being asked to host. "
+            "https://mtolympusproject.org/utahs-nuclear-data-campus-futures/ "
+            "Reply STOP to end."
+        ),
+    },
+    "space_futures": {
+        "label": "the Utah Space Futures notebook page",
+        "url": "https://mtolympusproject.org/utah-space-futures/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Utah Space "
+            "Futures - the notebook on Utah's place in the new "
+            "space economy. "
+            "https://mtolympusproject.org/utah-space-futures/ "
+            "Reply STOP to end."
+        ),
+    },
+    "homelessness": {
+        "label": "the Utah Homelessness notebook page",
+        "url": "https://mtolympusproject.org/niederhauser-homelessness/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Utah "
+            "Homelessness - the notebook on the state's campus "
+            "plan and the record behind it. "
+            "https://mtolympusproject.org/niederhauser-homelessness/ "
+            "Reply STOP to end."
+        ),
+    },
+    "ecd": {
+        "label": "the Utah Economic and Community Development notebook page",
+        "url": "https://mtolympusproject.org/utah-economic-community-development/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Utah "
+            "Economic and Community Development - follow the "
+            "appropriation. "
+            "https://mtolympusproject.org/utah-economic-community-development/ "
             "Reply STOP to end."
         ),
     },
@@ -449,7 +532,13 @@ TOOL_DEFINITIONS = [
             "has opted in by email, and it can only send the links "
             "in the 'link' list - the front door, Jessie in the "
             "Bottle, the website, the Legislators Briefing Book, "
-            "the Legislative Briefing Dashboard, the Jessie & Her "
+            "the Legislative Briefing Dashboard, the AI in Utah "
+            "Education notebook page, the Utah Land Use notebook "
+            "page, the Utah Tax Policy notebook page, the Utah "
+            "Nuclear and Data Campus Futures notebook page, the "
+            "Utah Space Futures notebook page, the Utah "
+            "Homelessness notebook page, the Utah Economic and "
+            "Community Development notebook page, the Jessie & Her "
             "Old Man podcast, the Meet Mark Twain "
             "page, the Letters Home teaser, the Letters Home "
             "presentation, the Jensen Huang page, The Debates "
@@ -482,6 +571,13 @@ TOOL_DEFINITIONS = [
                         "website",
                         "briefing",
                         "dashboard",
+                        "ai_education",
+                        "land_use",
+                        "tax_policy",
+                        "nuclear_data",
+                        "space_futures",
+                        "homelessness",
+                        "ecd",
                         "series",
                         "twain",
                         "twain_teaser",

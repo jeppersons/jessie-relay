@@ -17,8 +17,9 @@ Proves:
    party's number in code (inbound: the caller; outbound: the
    dialed number), and the brain's system prompt states the verdict
    as a fact for both a listed and an unlisted caller.
-7. The approved link set is pinned (Dec 20, 2026 build): LINKS
-   holds exactly the fifteen approved links, and the
+7. The approved link set is pinned (Dec 20, 2026 build; extended
+   Dec 22 and Dec 23, 2026): LINKS
+   holds exactly the twenty-three approved links, and the
    send_link_text tool definition's link enum matches LINKS key
    for key — the two gates on the same list can never drift
    apart silently.
@@ -155,11 +156,15 @@ def main():
     )
     print("6. setup gate + system-prompt verdict OK")
 
-    # 7. the approved link set is pinned (Dec 20, 2026 build):
-    # LINKS and the tool enum are two gates on the same list and
-    # must agree exactly — fifteen links, no more, no fewer.
+    # 7. the approved link set is pinned (Dec 20, 2026 build;
+    # dashboard added Dec 22, seven notebook landing pages added
+    # Dec 23): LINKS and the tool enum are two gates on the same
+    # list and must agree exactly — twenty-three links, no more,
+    # no fewer.
     expected_links = {
-        "front_door", "bottle", "website", "briefing", "series",
+        "front_door", "bottle", "website", "briefing", "dashboard",
+        "ai_education", "land_use", "tax_policy", "nuclear_data",
+        "space_futures", "homelessness", "ecd", "series",
         "huang", "debates", "episode20", "twain", "twain_teaser",
         "twain_presentation", "ada", "karellen_intro",
         "karellen_nvidia", "karellen_extraction",
@@ -169,8 +174,8 @@ def main():
         t for t in texting.TOOL_DEFINITIONS if t["name"] == "send_link_text"
     )
     enum = tool["input_schema"]["properties"]["link"]["enum"]
-    assert set(enum) == expected_links and len(enum) == 15, enum
-    print("7. approved link set pinned: 15 links, LINKS == tool enum OK")
+    assert set(enum) == expected_links and len(enum) == 23, enum
+    print("7. approved link set pinned: 23 links, LINKS == tool enum OK")
 
     print("ALL TEXTING TESTS PASSED")
 
