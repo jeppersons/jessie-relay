@@ -419,6 +419,49 @@ class _Corpus:
         scored.sort(key=lambda item: -item[0])
         return [chunk for _score, chunk in scored[:limit]]
 
+    def bill_chunks(self, topic, code):
+        """Chunks in `topic` that carry bill `code` (canonical
+        plain form, e.g. "SCR 3") in either spelling — plain
+        ("SCR 3", the roster's sponsor-line prefix) or dotted
+        ("S.C.R. 3", the roster's heading form) — best first:
+        most mentions of the code, then earliest mention, then
+        corpus order. Empty when the bill does not appear in
+        this topic's documents. Works in both corpus modes:
+        the prebuilt index is filtered with FTS phrase matches
+        and scored in Python, the in-memory corpus is scanned
+        directly (its chunks are already in memory)."""
+        parts = code.lower().split()
+        plain = parts                       # ["scr", "3"]
+        dotted = list(parts[0]) + parts[1:]  # ["s", "c", "r", "3"]
+        if self._prebuilt is not None:
+            match = " OR ".join(
+                '"{}"'.format(" ".join(seq)) for seq in (plain, dotted)
+            )
+            try:
+                rows = self._prebuilt.execute(
+                    "SELECT topic, document, body FROM passages "
+                    "WHERE topic = ? AND passages MATCH ? LIMIT 50",
+                    (topic, match),
+                ).fetchall()
+            except sqlite3.Error:
+                return []
+            candidates = [
+                {"topic": t, "document": d, "text": b} for t, d, b in rows
+            ]
+        else:
+            candidates = [c for c in self.chunks if c["topic"] == topic]
+        scored = []
+        for order, chunk in enumerate(candidates):
+            tokens = _tokenize(chunk["text"])
+            hits = _count_seq(tokens, plain) + _count_seq(tokens, dotted)
+            if hits:
+                first = min(
+                    _first_seq(tokens, plain), _first_seq(tokens, dotted)
+                )
+                scored.append((-hits, first, order, chunk))
+        scored.sort(key=lambda item: item[:3])
+        return [chunk for _hits, _first, _order, chunk in scored]
+
 
 def _tokenize(text):
     return re.findall(r"[a-z0-9][a-z0-9'\-]*", (text or "").lower())
@@ -428,6 +471,226 @@ def _query_terms(question):
     return [
         w for w in _tokenize(question) if len(w) >= 3 and w not in _STOPWORDS
     ]
+
+
+def _count_seq(tokens, seq):
+    """Occurrences of `seq` as a contiguous run inside `tokens`."""
+    n = len(seq)
+    if not n or len(tokens) < n:
+        return 0
+    return sum(
+        1 for i in range(len(tokens) - n + 1) if tokens[i:i + n] == seq
+    )
+
+
+def _first_seq(tokens, seq):
+    """Index of the first contiguous run of `seq` in `tokens`,
+    or a large sentinel when absent."""
+    n = len(seq)
+    if n and len(tokens) >= n:
+        for i in range(len(tokens) - n + 1):
+            if tokens[i:i + n] == seq:
+                return i
+    return len(tokens) + 1000
+
+
+# ---------------------------------------------------------------------------
+# Bill references (Dec 23, 2026, v2.1 — Steve's live-test finding:
+# "she gets confused when you ask for bills by name")
+#
+# _query_terms keeps only tokens of 3+ characters, so a bill code —
+# nothing but short pieces ("S.C.R. 3" -> s/c/r/3, "HB 77" -> hb/77)
+# — hands the search almost nothing, and a by-number question ranks
+# on whatever subject words happen to be nearby. Spoken forms are
+# worse: speech-to-text delivers "ess see are three", "Senate
+# Concurrent Resolution 3", "House Bill seventy-seven", and number
+# WORDS never match the digits in the roster text.
+#
+# _detect_bill_refs normalizes every spoken/written form to the
+# canonical code ("SCR 3"); query()/_query_all() then pin the
+# matching roster entry to the top of the passages via
+# _Corpus.bill_chunks. A bare number with no bill type, or a type
+# with no number, is NOT a reference; a reference whose bill is not
+# in the corpus pins nothing and the normal search runs untouched.
+# ---------------------------------------------------------------------------
+
+_BILL_CODES = ("HB", "SB", "HCR", "SCR", "HJR", "SJR", "HR", "SR")
+
+_BILL_PHRASES = (
+    (("house", "concurrent", "resolution"), "HCR"),
+    (("senate", "concurrent", "resolution"), "SCR"),
+    (("house", "joint", "resolution"), "HJR"),
+    (("senate", "joint", "resolution"), "SJR"),
+    (("house", "bill"), "HB"),
+    (("senate", "bill"), "SB"),
+    (("house", "resolution"), "HR"),
+    (("senate", "resolution"), "SR"),
+)
+
+# Speech-to-text letter names for the letters bill codes use.
+_LETTER_NAMES = {
+    "aitch": "h", "ess": "s", "bee": "b", "see": "c",
+    "jay": "j", "are": "r",
+}
+
+_NUM_UNITS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19,
+}
+
+_NUM_TENS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+
+
+def _number_word_run(tokens, i):
+    """Parse a number-word run at tokens[i] ("seventy seven",
+    "forty two", "one hundred thirty two"). Returns (value,
+    next_index), or (None, i) when tokens[i] starts no number."""
+    val = 0
+    seen = False
+    j = i
+    while j < len(tokens):
+        tok = tokens[j]
+        if tok in _NUM_UNITS:
+            val += _NUM_UNITS[tok]
+            seen = True
+            j += 1
+        elif tok in _NUM_TENS:
+            val += _NUM_TENS[tok]
+            seen = True
+            j += 1
+        elif tok == "hundred" and seen:
+            val = (val or 1) * 100
+            j += 1
+        elif (
+            tok == "and" and seen and j + 1 < len(tokens)
+            and (tokens[j + 1] in _NUM_UNITS or tokens[j + 1] in _NUM_TENS)
+        ):
+            j += 1
+        else:
+            break
+    if seen and val > 0:
+        return val, j
+    return None, i
+
+
+def _detect_bill_refs(question):
+    """Canonical bill codes ("SCR 3") named in the question, in
+    the order spoken, duplicates removed. Recognizes dotted
+    ("S.C.R. 3"), undotted ("SCR 3", "HB77"), spelled-out
+    ("Senate Concurrent Resolution 3", "House Bill
+    seventy-seven"), and speech-to-text letter forms ("ess see
+    are three"). A bare number or a bare bill type is not a
+    reference."""
+    t = (question or "").lower()
+    # Collapse dotted abbreviations: "s.c.r." -> "scr", "h.b." -> "hb".
+    t = re.sub(r"\b([a-z])\.([a-z])\.([a-z])\.", r"\1\2\3", t)
+    t = re.sub(r"\b([a-z])\.([a-z])\.", r"\1\2", t)
+    t = re.sub(r"\b([a-z])\.([a-z])\b", r"\1\2", t)
+    t = t.replace("-", " ").replace(".", " ")
+    raw = re.findall(r"[a-z]+|[0-9]+", t)
+    # Item stream: ("num", digits) | ("letter", ch) |
+    # ("code", CODE) | ("word", w).
+    items = []
+    i = 0
+    while i < len(raw):
+        tok = raw[i]
+        if tok.isdigit():
+            items.append(("num", tok))
+            i += 1
+            continue
+        val, nxt = _number_word_run(raw, i)
+        if val is not None:
+            items.append(("num", str(val)))
+            i = nxt
+            continue
+        m = re.fullmatch(r"(hcr|scr|hjr|sjr|hb|sb|hr|sr)([0-9]+)", tok)
+        if m:
+            items.append(("code", m.group(1).upper()))
+            items.append(("num", m.group(2)))
+            i += 1
+            continue
+        if len(tok) > 1 and tok.upper() in _BILL_CODES:
+            items.append(("code", tok.upper()))
+            i += 1
+            continue
+        if tok in _LETTER_NAMES:
+            items.append(("letter", _LETTER_NAMES[tok]))
+            i += 1
+            continue
+        if len(tok) == 1:
+            items.append(("letter", tok))
+            i += 1
+            continue
+        items.append(("word", tok))
+        i += 1
+    found = []  # (position, "SCR 3")
+
+    def note(pos, code, num):
+        found.append((pos, f"{code} {int(num)}"))
+
+    for i, (kind, val) in enumerate(items):
+        if kind == "code" and i + 1 < len(items) and items[i + 1][0] == "num":
+            note(i, val, items[i + 1][1])
+    i = 0
+    while i < len(items):
+        if items[i][0] != "letter":
+            i += 1
+            continue
+        j = i
+        letters = ""
+        while j < len(items) and items[j][0] == "letter":
+            letters += items[j][1]
+            j += 1
+        if j < len(items) and items[j][0] == "num":
+            for cut in range(len(letters)):
+                cand = letters[cut:].upper()
+                if cand in _BILL_CODES:
+                    note(i, cand, items[j][1])
+                    break
+        i = j
+    for i, (kind, _val) in enumerate(items):
+        if kind != "word":
+            continue
+        for phrase, code in _BILL_PHRASES:
+            n = len(phrase)
+            window = items[i:i + n]
+            if (
+                len(window) == n
+                and all(k == "word" and v == w for (k, v), w in zip(window, phrase))
+                and i + n < len(items)
+                and items[i + n][0] == "num"
+            ):
+                note(i, code, items[i + n][1])
+                break
+    refs = []
+    for _pos, ref in sorted(found):
+        if ref not in refs:
+            refs.append(ref)
+    return refs
+
+
+def _pinned_hits(corpus, refs, topic_order, per_ref=2):
+    """Roster-entry chunks for each detected bill ref, best
+    first. Topics are searched in the given order and the search
+    stops per ref at the first topic that carries the bill (the
+    roster lives on the Bridge shelf). Refs the corpus does not
+    carry pin nothing."""
+    pinned = []
+    for code in refs:
+        for key in topic_order:
+            if not corpus.loaded(key):
+                continue
+            found = corpus.bill_chunks(key, code)
+            if found:
+                pinned.extend(found[:per_ref])
+                break
+    return pinned
 
 
 _corpus = None
@@ -520,6 +783,15 @@ def _query_all(question):
         if terms:
             limit = _PASSAGES_PER_QUERY if registry[key]["role"] == "router" else 2
             hits.extend(corpus.search(key, terms, limit=limit))
+    refs = _detect_bill_refs(question)
+    if refs:
+        pinned = _pinned_hits(corpus, refs, ordered)
+        if pinned:
+            seen = {(c["topic"], c["document"], c["text"]) for c in pinned}
+            hits = pinned + [
+                h for h in hits
+                if (h["topic"], h["document"], h["text"]) not in seen
+            ]
     passages = _passages(hits[:6])
     return {
         "ok": True,
@@ -565,6 +837,26 @@ def query(topic, question):
         }
     terms = _query_terms(question)
     hits = corpus.search(key, terms) if terms else []
+    refs = _detect_bill_refs(question)
+    if refs:
+        # Bill pinning (Dec 23, 2026, v2.1): a by-number question
+        # gets that bill's roster entry first — the requested
+        # shelf, then the Bridge-first order the ladder below
+        # uses — ahead of whatever the term search made of the
+        # short code tokens. No pin when the bill is not carried.
+        registry = topics()
+        rest = sorted(
+            (k for k in registry if k != key),
+            key=lambda k: 0 if registry[k]["role"] == "router" else 1,
+        )
+        pinned = _pinned_hits(corpus, refs, [key] + rest)
+        if pinned:
+            seen = {(c["topic"], c["document"], c["text"]) for c in pinned}
+            hits = pinned + [
+                h for h in hits
+                if (h["topic"], h["document"], h["text"]) not in seen
+            ]
+            hits = hits[:6]
     passages = _passages(hits)
     if not passages and terms:
         # Search ladder, code rung (Dec 22, 2026): a topic-scoped
