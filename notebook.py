@@ -468,9 +468,13 @@ _HIT_NOTE = (
 
 _MISS_NOTE = (
     "The notebook documents on this line were searched and do not "
-    "cover the caller's question. Say plainly that it is not in the "
-    "record you can reach, and offer to take a message for Steve — "
-    "never answer from memory or guess."
+    "cover the caller's question. If a name or term in it may have "
+    "been misheard — callers' words reach you through the phone — "
+    "make ONE more notebook_query with a sounds-like spelling or "
+    "different key words before you conclude. If that also comes "
+    "back empty, say plainly that it is not in the record you can "
+    "reach, and offer to take a message for Steve — never answer "
+    "from memory or guess."
 )
 
 _UNLOADED_NOTE = (
@@ -562,6 +566,16 @@ def query(topic, question):
     terms = _query_terms(question)
     hits = corpus.search(key, terms) if terms else []
     passages = _passages(hits)
+    if not passages and terms:
+        # Search ladder, code rung (Dec 22, 2026): a topic-scoped
+        # miss retries ONCE across every loaded shelf before the
+        # question is called not-in-the-record. The caller should
+        # never have to know which notebook holds the answer — the
+        # passages carry their own notebook labels, so a fact found
+        # on another shelf is still cited to its own notebook.
+        retry = _query_all(question)
+        if retry["passages"]:
+            passages = retry["passages"]
     return {
         "ok": True,
         "topic": key,
@@ -601,7 +615,13 @@ def _tool_definitions():
                 "where a question belongs; go to the topic "
                 "notebook for depth; use topic 'all' when unsure "
                 "or when a question spans notebooks — it searches "
-                "the Bridge first, then the topic shelves. Answer "
+                "the Bridge first, then the topic shelves. If a "
+                "search comes back empty, retry once with a "
+                "sounds-like spelling or different key words — "
+                "callers' words arrive through the phone and names "
+                "get misheard (Valar can arrive as 'valor') — "
+                "before concluding the question is not in the "
+                "record. Answer "
                 "ONLY from the returned passages and name the "
                 "notebook and document a fact comes from. Some "
                 "notebooks may not be loaded on this line yet; if "

@@ -130,7 +130,8 @@ _FAREWELL_EXACT = {
     # call: the bare imperative "sign off", "I need to go", direct
     # end-the-call phrasings, and more closers people actually use.
     "sign off", "i need to go", "end the call", "end this call",
-    "hang up now", "i have to hang up", "we can hang up",
+    "hang up now", "you can hang up now", "i have to hang up",
+    "we can hang up",
     "nope thats all", "nope that is all", "were done here",
     "im done here", "all done", "thatll do",
     "thats all i have", "thats all ive got",
@@ -158,7 +159,12 @@ def _norm_utterance(text):
     contraction would ever match)."""
     t = (text or "").lower().replace("'", "").replace("\u2019", "")
     t = re.sub(r"[^a-z0-9 ]+", " ", t)
-    return re.sub(r"\s+", " ", t).strip()
+    t = re.sub(r"\s+", " ", t).strip()
+    # Dec 22, 2026: the two-word spelling "good bye" merges into
+    # "goodbye" — the set lists the one-word form, and a caller
+    # whose sign-off is transcribed as two words means the same
+    # goodbye.
+    return re.sub(r"\bgood bye\b", "goodbye", t)
 
 
 def _speakable(text):
@@ -183,8 +189,28 @@ def _speakable(text):
 
 def _is_farewell(text):
     """True when the caller's utterance IS a sign-off, not merely
-    contains one: an exact closing phrase, or a short utterance
-    (five words or fewer) ending in one ('... thanks bye'). Long
+    contains one. The whole utterance is tried first (see
+    _utterance_is_farewell); when it does not match on its own,
+    the Dec 22, 2026 last-sentence rule tries the FINAL sentence
+    by itself: 'That is all I needed to know about the reactor.
+    Hang up now.' is the caller ending the call, even though the
+    full utterance is far over the word cap. Only the final
+    segment counts — a farewell followed by more talk never
+    fires, because then the last segment IS the talk."""
+    if _utterance_is_farewell(text):
+        return True
+    segments = [
+        seg for seg in re.split(r"[.!?]+", text or "") if seg.strip()
+    ]
+    if len(segments) > 1:
+        return _utterance_is_farewell(segments[-1])
+    return False
+
+
+def _utterance_is_farewell(text):
+    """One utterance (or one sentence), tried as a sign-off in
+    itself: an exact closing phrase, or a short utterance (five
+    words or fewer) ending in one ('... thanks bye'). Long
     utterances never count — 'that's all I need, and also...' is
     the caller still talking, not hanging up.
 
@@ -196,26 +222,52 @@ def _is_farewell(text):
     from utterances of six words or fewer, and the ending-phrase
     check still demands five or fewer, so 'I will sign off on
     the form now' (seven words) and 'sign off on the form'
-    (ends in 'form') still never count."""
+    (ends in 'form') still never count.
+
+    Dec 22, 2026: a trailing 'jessie' is stripped before matching
+    — callers sign off TO her ('goodbye jessie', 'thanks
+    jessie', 'bye jessie'), and the name on the end must not
+    defeat the match."""
     t = _norm_utterance(text)
     if not t:
         return False
     words = t.split()
     if len(words) > 6:
         return False
-    variants = [t]
-    trimmed = words[:]
-    while len(trimmed) > 1 and trimmed[-1] in _FAREWELL_TRAILING_FILLER:
-        trimmed = trimmed[:-1]
-        variants.append(" ".join(trimmed))
-    for v in variants:
-        if v in _FAREWELL_EXACT:
-            return True
-        if len(v.split()) <= 5 and any(
-            v.endswith(" " + phrase) for phrase in _FAREWELL_EXACT
-        ):
-            return True
+    bases = [words]
+    if len(words) > 1 and words[-1] == "jessie":
+        bases.append(words[:-1])
+    for base in bases:
+        variants = [" ".join(base)]
+        trimmed = base[:]
+        while len(trimmed) > 1 and trimmed[-1] in _FAREWELL_TRAILING_FILLER:
+            trimmed = trimmed[:-1]
+            variants.append(" ".join(trimmed))
+        for v in variants:
+            if v in _FAREWELL_EXACT:
+                return True
+            if len(v.split()) <= 5 and any(
+                v.endswith(" " + phrase) for phrase in _FAREWELL_EXACT
+            ):
+                return True
     return False
+
+
+# Conditional opt-in sign-off (Dec 22, 2026, brain 2026-12-22.1).
+# When a call ends with the caller's question unanswered — the
+# notebook ladder came up empty during the call (Session.
+# notebook_unanswered, tracked in code by JessieBrain._run_tool)
+# — her goodbye also mentions the one email opt-in, so the caller
+# hears the door to a text follow-up. An answered call gets the
+# plain goodbye, no pitch. She is only MENTIONING the door:
+# consent still happens solely through the person's own email,
+# exactly as everywhere else in this service, and nobody is added
+# from a call.
+_UNANSWERED_SIGN_OFF = (
+    "And if you'd like that followed up by text, email "
+    "jessie@muse.ai with your mobile number and a line saying "
+    "you'd like texts, and I can send material that way."
+)
 
 
 def _format_time(dt):
@@ -262,6 +314,15 @@ class Session:
         # ends the ConversationRelay session, so she hangs up herself
         # instead of leaving the caller to do it.
         self.end_call = False
+        # Set in code by JessieBrain._run_tool when a notebook_query
+        # on this call comes back with no passages — the caller's
+        # question is not in the record she can reach — and cleared
+        # when a later query on the same call does find passages.
+        # JessieBrain.reply reads it at sign-off: an unanswered
+        # question earns the opt-in mention in her goodbye (see
+        # _UNANSWERED_SIGN_OFF); an answered call gets the plain
+        # goodbye, no pitch.
+        self.notebook_unanswered = False
 
     def setup(self, msg):
         self.call_sid = msg.get("callSid")
@@ -321,6 +382,17 @@ class JessieBrain:
             # The caller signed off: app.py ends the session once
             # this reply has played (the end frame in app.py's /ws).
             session.end_call = True
+            if getattr(session, "notebook_unanswered", False):
+                # The caller's question went unanswered on this
+                # call: the goodbye carries the opt-in mention
+                # (see _UNANSWERED_SIGN_OFF). Appended in code so
+                # it is said exactly once, worded exactly this
+                # way, on every brain path.
+                text = (
+                    text + " " + _UNANSWERED_SIGN_OFF
+                    if text
+                    else _UNANSWERED_SIGN_OFF
+                )
         session.history.append({"role": "assistant", "content": text})
         return text
 
@@ -486,7 +558,19 @@ class JessieBrain:
             # local files, no credentials), so — like the site tool
             # inside tools.py — it works even while the Google tools
             # are dark, and never goes through their gate.
-            return notebook.execute_query(session, tool_input)
+            result = notebook.execute_query(session, tool_input)
+            try:
+                parsed = json.loads(result)
+            except (TypeError, json.JSONDecodeError):
+                parsed = {}
+            if parsed.get("ok"):
+                # Track the unanswered-question state in code for
+                # the conditional opt-in sign-off (see reply() and
+                # _UNANSWERED_SIGN_OFF): a clean result with no
+                # passages means this caller's question is not in
+                # the record; passages found clear it again.
+                session.notebook_unanswered = not parsed.get("passages")
+            return result
         return google_tools.execute_tool(name, tool_input)
 
     def extract_message_via_model(self, history):
