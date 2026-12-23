@@ -276,7 +276,47 @@ class _Corpus:
         self.documents = {}         # topic -> [document titles]
         self._fts = None            # sqlite3 connection, when FTS5 works
         self._idf = {}              # fallback-scorer inverse doc freq
-        self._load()
+        self._prebuilt = None       # read-only index.db connection
+        if not self._load_prebuilt():
+            self._load()
+
+    def _load_prebuilt(self):
+        """Serve the corpus from a prebuilt knowledge/index.db
+        (written by build_index.py when the shelves are refreshed)
+        instead of reading and chunking every document in memory.
+        The file carries the same FTS5 passages table _build_index
+        makes, plus a documents table mirroring self.documents.
+        Returns True when the prebuilt index is in use; any problem
+        opening or validating it returns False and the caller falls
+        back to the in-memory load, unchanged."""
+        path = os.path.join(self.root, "index.db")
+        if not os.path.isfile(path):
+            return False
+        con = None
+        try:
+            con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            tables = {
+                row[0]
+                for row in con.execute(
+                    "SELECT name FROM sqlite_master WHERE name IN "
+                    "('passages', 'documents', 'meta')"
+                )
+            }
+            if tables != {"passages", "documents", "meta"}:
+                con.close()
+                return False
+            documents = {}
+            for topic, title in con.execute(
+                "SELECT topic, document FROM documents ORDER BY rowid"
+            ):
+                documents.setdefault(topic, []).append(title)
+        except sqlite3.Error:
+            if con is not None:
+                con.close()
+            return False
+        self.documents = documents
+        self._prebuilt = con
+        return True
 
     def _load(self):
         for topic, entry in topics().items():
@@ -335,6 +375,22 @@ class _Corpus:
     def search(self, topic, terms, limit=_PASSAGES_PER_QUERY):
         """Top passages for one topic, best first. Empty list when
         nothing in that topic matches — the not-in-the-record case."""
+        if self._prebuilt is not None:
+            match = " OR ".join(f'"{term}"' for term in terms)
+            if not match:
+                return []
+            try:
+                rows = self._prebuilt.execute(
+                    "SELECT topic, document, body FROM passages "
+                    "WHERE topic = ? AND passages MATCH ? "
+                    "ORDER BY rank LIMIT ?",
+                    (topic, match, limit),
+                ).fetchall()
+            except sqlite3.Error:
+                return []
+            return [
+                {"topic": t, "document": d, "text": b} for t, d, b in rows
+            ]
         if self._fts is not None:
             match = " OR ".join(f'"{term}"' for term in terms)
             if not match:
