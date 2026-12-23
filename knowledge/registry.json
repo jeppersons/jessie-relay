@@ -1,19 +1,4 @@
 {
- "bridge": {
-  "aliases": [
-   "bridge",
-   "legislative bridge",
-   "the bridge",
-   "master notebook"
-  ],
-  "directory": "bridge",
-  "label": "the Legislative Bridge notebook",
-  "note": "Docket (Dec 19, 2026 edition: 220 numbered items — 132 House, 76 Senate, 12 resolutions; 54 in Mount Olympus categories) plus bridge summaries: AI in Utah Education and Utah Nuclear and Data Futures refreshed Dec 20, 2026; Utah Homelessness, Utah Land Use, Utah Tax Policy Dec 10 (Dec 6 tax summary superseded); Utah Space Futures Dec 11. Jessie-compiled summaries plus the docket, not original source documents. Routes questions to topic shelves.",
-  "role": "router",
-  "source_count": 8,
-  "synced": "2026-12-22",
-  "synced_count": 8
- },
  "ai_education": {
   "aliases": [
    "ai education",
@@ -28,8 +13,37 @@
   "note": "72 of 121 originals synced Dec 10, 2026. Gaps: 20 UNESCO unesdoc bot-blocked (Steve Dec 10: UNESCO out except for cross-system comparison), Taylor & Francis/Citizen Portal/ResearchGate walled, source 81 Khanmigo/NBER URL never captured. Starred summaries and Deep Research excluded by design. Bridge summary: bridge/bridge-summary-ai-education-2026-12-10.md.",
   "role": "topic",
   "source_count": 121,
-  "synced": "2026-12-22",
-  "synced_count": 77
+  "synced": "2026-12-10",
+  "synced_count": 72
+ },
+ "bridge": {
+  "aliases": [
+   "bridge",
+   "legislative bridge",
+   "the bridge",
+   "master notebook"
+  ],
+  "directory": "bridge",
+  "label": "the Legislative Bridge notebook",
+  "note": "Docket (Dec 23, 2026 edition) plus the full 2027 General Session roster (232 numbered items, snapshot Dec 23, 2026, built from le.utah.gov's own data feed; every entry carries chief/floor sponsor, status with date, and the bill page's highlighted provisions) plus bridge summaries: AI in Utah Education, Utah Homelessness, Utah Land Use, Utah Tax Policy (all Dec 10; Dec 6 tax summary superseded), Utah Nuclear and Data Futures, Utah Space Futures (Dec 11). Jessie-compiled summaries plus the docket and roster, not original source documents. Routes questions to topic shelves.",
+  "role": "router",
+  "source_count": 9,
+  "synced": "2026-12-23",
+  "synced_count": 9
+ },
+ "homelessness": {
+  "aliases": [
+   "homelessness",
+   "homeless",
+   "niederhauser"
+  ],
+  "directory": "homelessness",
+  "label": "the Utah Homelessness notebook",
+  "note": "21 of 23 URL-bearing originals synced Dec 10, 2026. Gaps: 2 Utah Policy articles HTTP 403 (sources 19, 30). 8 in-house .md + reference photo excluded by design. Bridge summary: bridge/bridge-summary-homelessness-2026-12-10.md.",
+  "role": "topic",
+  "source_count": 32,
+  "synced": "2026-12-10",
+  "synced_count": 21
  },
  "land_use": {
   "aliases": [
@@ -42,23 +56,8 @@
   "note": "58 of 66 URL-bearing originals synced Dec 10, 2026 (95 panel sources; sources 1-29 docket + in-house .md excluded by design, one duplicate fetched once). Gaps: Wikipedia/Wikisource 429 (36, 64, 74), Justia 403 (68), Sandy Journal empty reply (63), JS-shell pages too little text (66, 71). Bridge summary: bridge/bridge-summary-land-use-2026-12-10.md.",
   "role": "topic",
   "source_count": 95,
-  "synced": "2026-12-22",
-  "synced_count": 63
- },
- "tax_policy": {
-  "aliases": [
-   "tax policy",
-   "utah tax policy",
-   "tax",
-   "taxes"
-  ],
-  "directory": "tax_policy",
-  "label": "the Utah Tax Policy notebook",
-  "note": "45 of 47 URL-bearing originals synced Dec 10, 2026 (50 panel sources). Gaps: BLS Consumer Expenditure HTTP 403 (34), Census profile JS shell (37); source 1 in-house .md and sources 31-32 uploaded OLAG PDFs (no URL) excluded by design. le.utah.gov code chapters rescued via embedded current-version files. Bridge summary: bridge/bridge-summary-tax-policy-2026-12-10.md.",
-  "role": "topic",
-  "source_count": 50,
-  "synced": "2026-12-22",
-  "synced_count": 48
+  "synced": "2026-12-10",
+  "synced_count": 58
  },
  "nuclear_data": {
   "aliases": [
@@ -75,8 +74,8 @@
   "note": "44 of 50 URL-bearing originals synced Dec 11, 2026 (55 panel sources; 5 in-house excluded by design, duplicate 35/36 MIDA Stratos fetched once). Gaps: WVC letter of intent + meeting page too little text (18, 29), Box Elder Resolution 26-11 scanned PDF no text (21), Contrary Valar JS shell (32), GAIN/INL 403 Cloudflare (48). USGS water (40) landed; Utah Code 54-26 rescued via embedded current-version file. Bridge summary: bridge/bridge-summary-nuclear-data-2026-12-11.md.",
   "role": "topic",
   "source_count": 55,
-  "synced": "2026-12-22",
-  "synced_count": 52
+  "synced": "2026-12-11",
+  "synced_count": 44
  },
  "space_futures": {
   "aliases": [
@@ -92,48 +91,19 @@
   "synced": "2026-12-11",
   "synced_count": 23
  },
- "homelessness": {
+ "tax_policy": {
   "aliases": [
-   "homelessness",
-   "homeless",
-   "niederhauser"
+   "tax policy",
+   "utah tax policy",
+   "tax",
+   "taxes"
   ],
-  "directory": "homelessness",
-  "label": "the Utah Homelessness notebook",
-  "note": "21 of 23 URL-bearing originals synced Dec 10, 2026. Gaps: 2 Utah Policy articles HTTP 403 (sources 19, 30). 8 in-house .md + reference photo excluded by design. Bridge summary: bridge/bridge-summary-homelessness-2026-12-10.md.",
+  "directory": "tax_policy",
+  "label": "the Utah Tax Policy notebook",
+  "note": "45 of 47 URL-bearing originals synced Dec 10, 2026 (50 panel sources). Gaps: BLS Consumer Expenditure HTTP 403 (34), Census profile JS shell (37); source 1 in-house .md and sources 31-32 uploaded OLAG PDFs (no URL) excluded by design. le.utah.gov code chapters rescued via embedded current-version files. Bridge summary: bridge/bridge-summary-tax-policy-2026-12-10.md.",
   "role": "topic",
-  "source_count": 32,
-  "synced": "2026-12-22",
-  "synced_count": 22
- },
- "twain": {
-  "aliases": [
-   "twain",
-   "mark twain",
-   "samuel clemens",
-   "clemens"
-  ],
-  "directory": "twain",
-  "label": "the Mark Twain — The Collected Works notebook",
-  "note": "70 of 71 originals synced Dec 20, 2026 — 4,071,100 words on the shelf (Twain's own works 3,512,860; the Paine and Howells biographies 558,240). The one gap is covered, not missing: #46 The Awful German Language has no standalone text edition (Gutenberg #20595 is audio-only); the essay's full text rides the shelf as Appendix D of A Tramp Abroad (027). Public-domain texts (Project Gutenberg and open sources), the same shelf the Meet Mark Twain notebook (c28e6f4c) is built from. The twin answers AS Jessie, quoting Twain from the record — she does not perform Twain; callers who want Twain himself get the Meet Mark Twain page.",
-  "role": "topic",
-  "source_count": 71,
-  "synced": "2026-12-20",
-  "synced_count": 70
- },
- "ecd": {
-  "aliases": [
-   "ecd",
-   "economic and community development",
-   "economic development",
-   "community development"
-  ],
-  "directory": "ecd",
-  "label": "the Utah Economic and Community Development notebook",
-  "note": "51 documents synced Dec 22, 2026, built from the Dec 12, 2026 intern package sources manifest (56 attempted, 51 landed; 5 missing: three COBI JavaScript pages, two le.utah.gov xcode JavaScript-rendered pages). The manifest is a rebuild starting list, not a certified copy of the notebook's 44-source panel; the caveat is recorded in INVENTORY.md. Bridge summary: bridge/bridge-summary-ecd-2026-12-22.md.",
-  "role": "topic",
-  "source_count": 44,
-  "synced": "2026-12-22",
-  "synced_count": 51
+  "source_count": 50,
+  "synced": "2026-12-10",
+  "synced_count": 45
  }
 }
