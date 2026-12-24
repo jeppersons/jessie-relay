@@ -36,6 +36,16 @@ No network (model passes are stubbed where exercised). Proves:
    deterministically with NO model pass; same instrument or a
    different number files nothing. Plus acronym-table unit
    checks (spoken variants, STT letter forms, gated "meta").
+10. Twin brain 2026-12-24.9, the two-step arbiter: the
+    comprehension pass restates the caller's asks in canonical
+    intent terms (proper names resolved) BEFORE the verdict
+    pass judges — a scripted transport proves the wiring: a
+    paraphrase pair whose restatement marks the ask unanswered
+    files on the verdict's essence; two genuinely different
+    questions, both answered, file nothing; a verdict of null
+    and a garbled comprehension reply both file nothing; and
+    the prompts sent carry the comprehension instructions and
+    the acronym reference.
 """
 
 import json
@@ -463,6 +473,170 @@ check("domain: GOED variant -> GOEO", acronyms.domain_terms("the goed audit find
 check(
     "notebook terms carry the canonical acronym",
     "mida" in __import__("notebook")._query_terms("what did mita decide?", topic="tax_policy"),
+)
+
+# 10. The two-step arbiter (2026-12-24.9): comprehension first,
+#     verdict second — meaning, not wording -----------------------
+
+
+class ScriptedArbiterBrain(brain_mod.JessieBrain):
+    """A JessieBrain whose model transport is scripted: the
+    comprehension pass and the verdict pass get canned replies,
+    and every (system, content) pair sent is recorded so the
+    test can pin what the two passes were told."""
+
+    def __init__(self, step1, step2):
+        super().__init__()
+        self.api_key = "test-key"
+        self.base_url = "https://api.anthropic.com/v1"
+        self._step1 = step1
+        self._step2 = step2
+        self.calls = []
+
+    def _arbiter_completion(self, system, content, max_tokens):
+        self.calls.append((system, content))
+        return self._step1 if len(self.calls) == 1 else self._step2
+
+
+class ArbiterOnly:
+    """Sweep-facing adapter: exposes ONLY the breakdown arbiter,
+    like section 7's StubBrain, delegating to a scripted brain."""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def extract_breakdown_via_model(self, history):
+        return self._inner.extract_breakdown_via_model(history)
+
+
+PARAPHRASE = [
+    (U_, "Hello, I'd like to know when the intern training sessions begin."),
+    (A_, "The legislative session begins January nineteenth."),
+    (U_, "Oh, I meant the training for the interns — when does that start?"),
+    (A_, "The session convenes on January nineteenth, and committees meet after that."),
+    (U_, "I see. It's the intern training dates I was after, but thank you anyway."),
+    (A_, "You're welcome. The session starts January nineteenth."),
+    (U_, "All right, goodbye."),
+]
+PARAPHRASE_HIST = [{"role": r, "content": t} for r, t in PARAPHRASE]
+
+STEP1_UNANSWERED = json.dumps(
+    {
+        "asks": [
+            {
+                "ask": "when the legislative intern training sessions begin",
+                "answered": False,
+                "answered_about": "when the legislative session begins",
+            }
+        ]
+    }
+)
+STEP2_ESSENCE = json.dumps(
+    {
+        "caller_goal": "find when the legislative intern training sessions begin",
+        "where_it_broke": "the caller re-asked in new words and still got the session start date",
+        "what_twin_did": "answered about the session convening instead of the intern training",
+    }
+)
+
+brain9 = ScriptedArbiterBrain(STEP1_UNANSWERED, STEP2_ESSENCE)
+essence = brain9.extract_breakdown_via_model(PARAPHRASE_HIST)
+check("two-step: both passes ran", len(brain9.calls) == 2)
+check(
+    "two-step: comprehension prompt teaches meaning over wording",
+    "by meaning, not by wording" in brain9.calls[0][0]
+    and "PROPER form" in brain9.calls[0][0],
+)
+check(
+    "two-step: comprehension prompt carries the name reference",
+    "Carolyn" in brain9.calls[0][0] and "MIDA" in brain9.calls[0][0],
+)
+check(
+    "two-step: verdict prompt judges from the restatement",
+    "Judge by MEANING" in brain9.calls[1][0]
+    and "RESTATEMENT" in brain9.calls[1][1]
+    and "intern training sessions begin" in brain9.calls[1][1],
+)
+check(
+    "two-step: paraphrase pair files on the verdict's essence",
+    essence is not None
+    and essence["caller_goal"]
+    == "find when the legislative intern training sessions begin",
+)
+
+session = make_session(jb, "CA-fr-10a", "+18015550216", PARAPHRASE)
+outcome = sweep.sweep_session(
+    ArbiterOnly(ScriptedArbiterBrain(STEP1_UNANSWERED, STEP2_ESSENCE)), session
+)
+check(
+    "two-step sweep: paraphrase pair files exactly one report",
+    outcome.get("field_report", {}).get("field_report") is True
+    and len(reports_for("CA-fr-10a")) == 1,
+)
+
+# The verdict's word still governs: comprehension marks the ask
+# unanswered, the verdict says no breakdown -> nothing files.
+brain9 = ScriptedArbiterBrain(STEP1_UNANSWERED, "null")
+check(
+    "two-step: verdict null overrides an unanswered ask",
+    brain9.extract_breakdown_via_model(PARAPHRASE_HIST) is None,
+)
+session = make_session(jb, "CA-fr-10b", "+18015550217", PARAPHRASE)
+outcome = sweep.sweep_session(
+    ArbiterOnly(ScriptedArbiterBrain(STEP1_UNANSWERED, "null")), session
+)
+check("two-step sweep: verdict null files nothing", len(reports_for("CA-fr-10b")) == 0)
+
+# Two genuinely different questions, both answered: the
+# comprehension pass restates two distinct asks, the verdict
+# pass declines, nothing files (the .9 false-fire guardrail).
+STEP1_TWO_ANSWERED = json.dumps(
+    {
+        "asks": [
+            {"ask": "what Karellen said about the NVIDIA piece", "answered": True, "answered_about": ""},
+            {"ask": "what Karellen said about the inland port", "answered": True, "answered_about": ""},
+        ]
+    }
+)
+brain9 = ScriptedArbiterBrain(STEP1_TWO_ANSWERED, "null")
+check(
+    "two-step: two answered questions -> no essence",
+    brain9.extract_breakdown_via_model(
+        [{"role": r, "content": t} for r, t in TWO_QUESTIONS]
+    )
+    is None,
+)
+session = make_session(jb, "CA-fr-10c", "+18015550218", TWO_QUESTIONS)
+outcome = sweep.sweep_session(
+    ArbiterOnly(ScriptedArbiterBrain(STEP1_TWO_ANSWERED, "null")), session
+)
+check(
+    "two-step sweep: two answered questions file nothing",
+    len(reports_for("CA-fr-10c")) == 0 and len(messages_for("CA-fr-10c")) == 0,
+)
+
+# A garbled comprehension reply ends the pass quietly.
+brain9 = ScriptedArbiterBrain("not json at all", STEP2_ESSENCE)
+check(
+    "two-step: garbled comprehension reply -> None, no verdict call",
+    brain9.extract_breakdown_via_model(PARAPHRASE_HIST) is None
+    and len(brain9.calls) == 1,
+)
+
+# The comprehension pass favors fenced JSON for its larger
+# structured reply; the fence is packaging and must not lose
+# the verdict (the exact failure .9's first battery run hit).
+brain9 = ScriptedArbiterBrain(
+    "```json\n" + STEP1_UNANSWERED + "\n```",
+    "```json\n" + STEP2_ESSENCE + "\n```",
+)
+essence = brain9.extract_breakdown_via_model(PARAPHRASE_HIST)
+check(
+    "two-step: fenced JSON in both passes still files",
+    essence is not None
+    and essence["caller_goal"]
+    == "find when the legislative intern training sessions begin"
+    and len(brain9.calls) == 2,
 )
 
 print()

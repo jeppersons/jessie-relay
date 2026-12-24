@@ -353,6 +353,67 @@ class Session:
             self.caller_optin = None
 
 
+def _strip_json_fence(text):
+    """Remove a Markdown code fence (```json ... ```) wrapped
+    around a model pass's reply, if present. The arbiter's
+    comprehension pass favors fenced JSON for its larger
+    structured reply; the fence is packaging, not content, and
+    the parse must not fail on it (found in .9 validation: the
+    restatement was correct but fenced, so every verdict was
+    silently lost)."""
+    t = (text or "").strip()
+    if t.startswith("```"):
+        t = t[3:]
+        if t[:4].lower() == "json":
+            t = t[4:]
+        t = t.strip()
+        if t.endswith("```"):
+            t = t[:-3].strip()
+    return t
+
+
+def _arbiter_reference():
+    """Compact proper-name reference for the breakdown arbiter's
+    comprehension pass (twin brain 2026-12-24.9), rendered from
+    the acronym table (acronyms.py) plus the pantheon's by-ear
+    names, so the judge resolves what a caller meant the same way
+    the twin is told to. Falls back to a minimal static string if
+    the table cannot load — the arbiter must never break on it."""
+    try:
+        import acronyms
+
+        instruments = "; ".join(
+            f"{code} = {name}"
+            for code, name in acronyms.INSTRUMENT_NAMES.items()
+        )
+        domain_parts = []
+        for code, entry in acronyms.DOMAIN_ACRONYMS.items():
+            part = f"{code} = {entry['expansion']}"
+            variants = [v for v, _gate in entry.get("variants", ())]
+            if variants:
+                part += " (also heard as: " + ", ".join(variants) + ")"
+            domain_parts.append(part)
+        domain = "; ".join(domain_parts)
+    except Exception:  # noqa: BLE001 - static fallback, never break the pass
+        instruments = (
+            "HB = House Bill; SB = Senate Bill; "
+            "SCR = Senate Concurrent Resolution"
+        )
+        domain = "MIDA = Military Installation Development Authority"
+    people = (
+        "Karellen, Mount Olympus's AI commentator, is heard as "
+        "Carolyn, Corellin, Karolyn, Karelin, Keralyn, Carellen, "
+        "Kar-ellen, and described as 'the AI commentator', 'the "
+        "one with the briefing room', 'the orbital observer', "
+        "'the Davos speaker'. The other Mount Olympus people: "
+        "Ada (the AI math tutor), Mark Twain, and Plato."
+    )
+    return (
+        f"Bill instruments: {instruments}. "
+        f"Domain acronyms: {domain}. People: {people}"
+    )
+
+
 class JessieBrain:
     def __init__(self):
         self.api_key = os.environ.get("OPENAI_API_KEY", "")
@@ -645,64 +706,16 @@ class JessieBrain:
             "callback_number": str(parsed.get("callback_number", "")).strip(),
         }
 
-    def extract_breakdown_via_model(self, history):
-        """Extraction-only model pass for the sweep's field reports.
-
-        Used ONLY when sweep.py's deterministic scan found SOME
-        breakdown signals in the transcript but not enough to file
-        a field report on its own. This never speaks to the caller
-        and never decides whether to save — it only reads the
-        transcript and returns {"caller_goal", "where_it_broke",
-        "what_twin_did"} (the essence of the breakdown) or None
-        (no breakdown). The save itself is
-        phonemsg.save_field_report, called by the sweep. Twin brain
-        2026-12-24.7.
-        """
-        if not (self.api_key and self.is_anthropic):
-            return None
-        transcript = "\n".join(
-            f"{'CALLER' if t.get('role') == 'user' else 'JESSIE'}: {t.get('content', '')}"
-            for t in history
-        )
-        if not transcript.strip():
-            return None
+    def _arbiter_completion(self, system, content, max_tokens):
+        """One Anthropic messages call for the sweep's model
+        passes. Returns the reply's joined text, or None on any
+        failure — a failed pass must never break the sweep."""
         body = json.dumps(
             {
                 "model": self.model,
-                "max_tokens": 500,
-                "system": (
-                    "You review a phone-call transcript for a BREAKDOWN "
-                    "between the caller and Jessie, an AI phone "
-                    "assistant. A breakdown means the two of them "
-                    "failed to understand each other: Jessie answered "
-                    "a different question than the caller asked, the "
-                    "caller had to repeat or rephrase the same request "
-                    "without getting through, the caller said Jessie "
-                    "was not listening or not answering what they "
-                    "asked, or the caller gave up BECAUSE of the "
-                    "misunderstanding. Two quieter shapes count too: "
-                    "the caller asked for the same thing a second "
-                    "time in completely different words and still "
-                    "did not get it; and the caller named a person "
-                    "and Jessie never recognized who they meant — "
-                    "she kept asking who, or answered about someone "
-                    "or something else, while the caller repeated "
-                    "the name. Frustration about anything else "
-                    "— a bill, a company, a third party, Steve's "
-                    "views — is NOT a breakdown. A call that went "
-                    "well, or where the caller simply left a message "
-                    "in the normal way, is not a breakdown either. If "
-                    "there WAS a breakdown, reply with ONLY a JSON "
-                    'object: {"caller_goal": "<what the caller was '
-                    'trying to do, in a few plain words>", '
-                    '"where_it_broke": "<where the exchange broke '
-                    'down, one short plain sentence>", "what_twin_did": '
-                    '"<what Jessie did instead, one short plain '
-                    'sentence>"}. State the essence only, in plain '
-                    "words — do not quote the transcript at length. "
-                    "If there was NO breakdown, reply with ONLY: null"
-                ),
-                "messages": [{"role": "user", "content": transcript}],
+                "max_tokens": max_tokens,
+                "system": system,
+                "messages": [{"role": "user", "content": content}],
             }
         ).encode()
         req = urllib.request.Request(
@@ -718,17 +731,141 @@ class JessieBrain:
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode())
-        except Exception:  # noqa: BLE001 - extraction failure must not break the sweep
+        except Exception:  # noqa: BLE001 - a model pass must not break the sweep
             return None
         text = "".join(
             block.get("text", "")
             for block in data.get("content", [])
             if block.get("type") == "text"
         ).strip()
-        if not text or text.lower() == "null":
+        return text or None
+
+    def extract_breakdown_via_model(self, history):
+        """Two-step model pass for the sweep's field reports.
+
+        Used ONLY when sweep.py's deterministic scan found SOME
+        breakdown signals in the transcript but not enough to file
+        a field report on its own. Twin brain 2026-12-24.9 made the
+        pass TWO steps, on Steve's direction: comprehension, not
+        strictness. Step 1 (comprehension) works out what the
+        caller was actually asking for — by meaning, not wording —
+        and restates each ask in canonical intent terms, proper
+        names resolved against the acronym table and the
+        pantheon's by-ear names, with whether the caller got that
+        ask. Step 2 (verdict) judges ONLY from that restatement:
+        the caller asked for X (in whatever words) and never got
+        X. No threshold moved and no gate widened in .9; the
+        mechanism is the judge understanding the asks before
+        ruling on them. Neither step speaks to the caller; the
+        return is {"caller_goal", "where_it_broke",
+        "what_twin_did"} (the essence of the breakdown) or None
+        (no breakdown). The save itself is
+        phonemsg.save_field_report, called by the sweep. (The
+        one-step version was twin brain 2026-12-24.7.)
+        """
+        if not (self.api_key and self.is_anthropic):
+            return None
+        transcript = "\n".join(
+            f"{'CALLER' if t.get('role') == 'user' else 'JESSIE'}: {t.get('content', '')}"
+            for t in history
+        )
+        if not transcript.strip():
+            return None
+
+        # Step 1 — comprehension: restate the caller's asks in
+        # canonical intent terms before any verdict is reached.
+        step1_system = (
+            "You are the comprehension pass for a breakdown review "
+            "of a phone call between a caller and Jessie, an AI "
+            "phone assistant. Do NOT decide whether the call broke "
+            "down. Your one job is to work out WHAT THE CALLER WAS "
+            "ASKING FOR — by meaning, not by wording — and write "
+            "it down in canonical terms. List each distinct thing "
+            "the caller asked for: a question, a request, a person "
+            "or bill or body they wanted to know about. Judge each "
+            "ask by its INTENT: the same ask made twice in "
+            "completely different words — paraphrase, synonyms, "
+            "different word order, words jumbled or half-finished "
+            "— is ONE ask, listed once. Two genuinely different "
+            "asks are two entries, even when they share a name or "
+            "a topic. Resolve every name and reference to its "
+            "PROPER form using this reference: "
+            + _arbiter_reference()
+            + " Use the proper forms in your restatement. For "
+            "each ask, record whether the caller GOT it: "
+            '"answered" is true only if Jessie actually answered '
+            "that ask — the resolved intent — not a neighboring "
+            "topic, and not a different person, bill, or body with "
+            "a similar name. If she answered about something else, "
+            "kept asking who or what they meant, or never got to "
+            'it, "answered" is false and "answered_about" says '
+            "briefly what she did instead (empty when she "
+            "answered it). Reply with ONLY a JSON object: "
+            '{"asks": [{"ask": "<the ask restated in plain '
+            'words, proper names used>", "answered": true or '
+            'false, "answered_about": "<what Jessie answered '
+            'instead, or empty>"}]}. If the caller asked for '
+            "nothing at all — small talk only — reply with "
+            '{"asks": []}.'
+        )
+        step1_text = self._arbiter_completion(step1_system, transcript, 700)
+        if not step1_text:
             return None
         try:
-            parsed = json.loads(text)
+            restated = json.loads(_strip_json_fence(step1_text))
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(restated, dict) or not isinstance(
+            restated.get("asks"), list
+        ):
+            return None
+
+        # Step 2 — verdict: judge from the restated meaning, not
+        # from the transcript's surface wording.
+        step2_system = (
+            "You are the verdict pass for a breakdown review of a "
+            "phone call between a caller and Jessie, an AI phone "
+            "assistant. A comprehension pass has already restated "
+            "what the caller was asking for, in canonical intent "
+            "terms with proper names resolved, and whether the "
+            "caller got each thing; that restatement comes first "
+            "below, then the transcript. Judge by MEANING, from "
+            "the restatement: a BREAKDOWN happened if the caller "
+            "asked for something — in whatever words — and never "
+            "got it because Jessie misunderstood: she answered "
+            "about a different thing, substituted a similar name, "
+            "bill, or topic for the one meant, or kept failing to "
+            "place a name the caller kept giving her. Wording "
+            "does not matter; a re-ask in completely different "
+            "words is the same ask. There is NO breakdown if "
+            "every ask was answered; if the caller asked "
+            "genuinely different things and got answers to them; "
+            "if the caller's frustration was about something else "
+            "(a bill, a company, a third party); if the caller "
+            "simply left a message in the normal way; or if the "
+            "caller changed topics on their own and Jessie "
+            "followed. If there WAS a breakdown, reply with ONLY "
+            'a JSON object: {"caller_goal": "<what the caller '
+            'was trying to do — use the restated ask, proper '
+            'names, a few plain words>", "where_it_broke": '
+            '"<where the exchange broke down, one short plain '
+            'sentence>", "what_twin_did": "<what Jessie did '
+            'instead, one short plain sentence>"}. State the '
+            "essence only, in plain words — do not quote the "
+            "transcript at length. If there was NO breakdown, "
+            "reply with ONLY: null"
+        )
+        step2_content = (
+            "RESTATEMENT (from the comprehension pass):\n"
+            + json.dumps(restated)
+            + "\n\nTRANSCRIPT:\n"
+            + transcript
+        )
+        step2_text = self._arbiter_completion(step2_system, step2_content, 500)
+        if not step2_text or step2_text.lower() == "null":
+            return None
+        try:
+            parsed = json.loads(_strip_json_fence(step2_text))
         except json.JSONDecodeError:
             return None
         if not isinstance(parsed, dict):
