@@ -53,6 +53,8 @@ import re
 import sqlite3
 from collections import Counter
 
+import acronyms
+
 # ---------------------------------------------------------------------------
 # Topics and routing
 #
@@ -467,10 +469,19 @@ def _tokenize(text):
     return re.findall(r"[a-z0-9][a-z0-9'\-]*", (text or "").lower())
 
 
-def _query_terms(question):
-    return [
+def _query_terms(question, topic=None):
+    terms = [
         w for w in _tokenize(question) if len(w) >= 3 and w not in _STOPWORDS
     ]
+    # Domain acronyms (2026-12-24.8): a caller who says a spoken
+    # variant ("MITA", tax-context "meta") or the spelled-out
+    # expansion should still find the material filed under the
+    # canonical acronym — acronyms.domain_terms names the extra
+    # canonical tokens to search under. It only ever adds terms.
+    for extra in acronyms.domain_terms(question, topic=topic):
+        if extra not in terms:
+            terms.append(extra)
+    return terms
 
 
 def _count_seq(tokens, seq):
@@ -506,173 +517,18 @@ def _first_seq(tokens, seq):
 # Concurrent Resolution 3", "House Bill seventy-seven", and number
 # WORDS never match the digits in the roster text.
 #
-# _detect_bill_refs normalizes every spoken/written form to the
-# canonical code ("SCR 3"); query()/_query_all() then pin the
-# matching roster entry to the top of the passages via
-# _Corpus.bill_chunks. A bare number with no bill type, or a type
-# with no number, is NOT a reference; a reference whose bill is not
-# in the corpus pins nothing and the normal search runs untouched.
+# The detector and the whole acronym table moved to acronyms.py
+# (Dec 24, 2026, 2026-12-24.8) so the sweep's substitution
+# tripwire reads the SAME table — one home, no parallel mechanism.
+# _detect_bill_refs is re-exported under its v2.1 name; query() /
+# _query_all() pin the matching roster entry to the top of the
+# passages via _Corpus.bill_chunks, exactly as before. A bare
+# number with no bill type, or a type with no number, is NOT a
+# reference; a reference whose bill is not in the corpus pins
+# nothing and the normal search runs untouched.
 # ---------------------------------------------------------------------------
 
-_BILL_CODES = ("HB", "SB", "HCR", "SCR", "HJR", "SJR", "HR", "SR")
-
-_BILL_PHRASES = (
-    (("house", "concurrent", "resolution"), "HCR"),
-    (("senate", "concurrent", "resolution"), "SCR"),
-    (("house", "joint", "resolution"), "HJR"),
-    (("senate", "joint", "resolution"), "SJR"),
-    (("house", "bill"), "HB"),
-    (("senate", "bill"), "SB"),
-    (("house", "resolution"), "HR"),
-    (("senate", "resolution"), "SR"),
-)
-
-# Speech-to-text letter names for the letters bill codes use.
-_LETTER_NAMES = {
-    "aitch": "h", "ess": "s", "bee": "b", "see": "c",
-    "jay": "j", "are": "r",
-}
-
-_NUM_UNITS = {
-    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
-    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
-    "nineteen": 19,
-}
-
-_NUM_TENS = {
-    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
-    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-}
-
-
-def _number_word_run(tokens, i):
-    """Parse a number-word run at tokens[i] ("seventy seven",
-    "forty two", "one hundred thirty two"). Returns (value,
-    next_index), or (None, i) when tokens[i] starts no number."""
-    val = 0
-    seen = False
-    j = i
-    while j < len(tokens):
-        tok = tokens[j]
-        if tok in _NUM_UNITS:
-            val += _NUM_UNITS[tok]
-            seen = True
-            j += 1
-        elif tok in _NUM_TENS:
-            val += _NUM_TENS[tok]
-            seen = True
-            j += 1
-        elif tok == "hundred" and seen:
-            val = (val or 1) * 100
-            j += 1
-        elif (
-            tok == "and" and seen and j + 1 < len(tokens)
-            and (tokens[j + 1] in _NUM_UNITS or tokens[j + 1] in _NUM_TENS)
-        ):
-            j += 1
-        else:
-            break
-    if seen and val > 0:
-        return val, j
-    return None, i
-
-
-def _detect_bill_refs(question):
-    """Canonical bill codes ("SCR 3") named in the question, in
-    the order spoken, duplicates removed. Recognizes dotted
-    ("S.C.R. 3"), undotted ("SCR 3", "HB77"), spelled-out
-    ("Senate Concurrent Resolution 3", "House Bill
-    seventy-seven"), and speech-to-text letter forms ("ess see
-    are three"). A bare number or a bare bill type is not a
-    reference."""
-    t = (question or "").lower()
-    # Collapse dotted abbreviations: "s.c.r." -> "scr", "h.b." -> "hb".
-    t = re.sub(r"\b([a-z])\.([a-z])\.([a-z])\.", r"\1\2\3", t)
-    t = re.sub(r"\b([a-z])\.([a-z])\.", r"\1\2", t)
-    t = re.sub(r"\b([a-z])\.([a-z])\b", r"\1\2", t)
-    t = t.replace("-", " ").replace(".", " ")
-    raw = re.findall(r"[a-z]+|[0-9]+", t)
-    # Item stream: ("num", digits) | ("letter", ch) |
-    # ("code", CODE) | ("word", w).
-    items = []
-    i = 0
-    while i < len(raw):
-        tok = raw[i]
-        if tok.isdigit():
-            items.append(("num", tok))
-            i += 1
-            continue
-        val, nxt = _number_word_run(raw, i)
-        if val is not None:
-            items.append(("num", str(val)))
-            i = nxt
-            continue
-        m = re.fullmatch(r"(hcr|scr|hjr|sjr|hb|sb|hr|sr)([0-9]+)", tok)
-        if m:
-            items.append(("code", m.group(1).upper()))
-            items.append(("num", m.group(2)))
-            i += 1
-            continue
-        if len(tok) > 1 and tok.upper() in _BILL_CODES:
-            items.append(("code", tok.upper()))
-            i += 1
-            continue
-        if tok in _LETTER_NAMES:
-            items.append(("letter", _LETTER_NAMES[tok]))
-            i += 1
-            continue
-        if len(tok) == 1:
-            items.append(("letter", tok))
-            i += 1
-            continue
-        items.append(("word", tok))
-        i += 1
-    found = []  # (position, "SCR 3")
-
-    def note(pos, code, num):
-        found.append((pos, f"{code} {int(num)}"))
-
-    for i, (kind, val) in enumerate(items):
-        if kind == "code" and i + 1 < len(items) and items[i + 1][0] == "num":
-            note(i, val, items[i + 1][1])
-    i = 0
-    while i < len(items):
-        if items[i][0] != "letter":
-            i += 1
-            continue
-        j = i
-        letters = ""
-        while j < len(items) and items[j][0] == "letter":
-            letters += items[j][1]
-            j += 1
-        if j < len(items) and items[j][0] == "num":
-            for cut in range(len(letters)):
-                cand = letters[cut:].upper()
-                if cand in _BILL_CODES:
-                    note(i, cand, items[j][1])
-                    break
-        i = j
-    for i, (kind, _val) in enumerate(items):
-        if kind != "word":
-            continue
-        for phrase, code in _BILL_PHRASES:
-            n = len(phrase)
-            window = items[i:i + n]
-            if (
-                len(window) == n
-                and all(k == "word" and v == w for (k, v), w in zip(window, phrase))
-                and i + n < len(items)
-                and items[i + n][0] == "num"
-            ):
-                note(i, code, items[i + n][1])
-                break
-    refs = []
-    for _pos, ref in sorted(found):
-        if ref not in refs:
-            refs.append(ref)
-    return refs
+_detect_bill_refs = acronyms.detect_bill_refs
 
 
 def _pinned_hits(corpus, refs, topic_order, per_ref=2):
@@ -835,7 +691,7 @@ def query(topic, question):
             "passages": [],
             "note": _UNLOADED_NOTE,
         }
-    terms = _query_terms(question)
+    terms = _query_terms(question, topic=key)
     hits = corpus.search(key, terms) if terms else []
     refs = _detect_bill_refs(question)
     if refs:

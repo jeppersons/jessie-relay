@@ -25,6 +25,17 @@ No network (model passes are stubbed where exercised). Proves:
    not file on their own; the model pass arbitrates — a stub
    returning None files nothing, a stub returning an essence
    files exactly one report with the model's essence.
+8. Twin brain 2026-12-24.8, the widened net: a low-overlap
+   rephrase pair and a garbled-name stall reach arbitration
+   (ambiguous, never detected on their own); the arbiter's word
+   decides. Two genuinely different questions sharing a name
+   anchor also route to arbitration and file nothing when the
+   arbiter declines.
+9. Twin brain 2026-12-24.8, the tripwire: caller SCR 3 / twin
+   S.B. 3 (same number, different instrument) files
+   deterministically with NO model pass; same instrument or a
+   different number files nothing. Plus acronym-table unit
+   checks (spoken variants, STT letter forms, gated "meta").
 """
 
 import json
@@ -293,6 +304,166 @@ if recs:
         recs[0].get("caller_goal") == "find this week's committee hearing schedule"
         and "rephrased the ask" in recs[0].get("where_it_broke", ""),
     )
+
+# 8. The widened net (2026-12-24.8): quiet misunderstandings
+#    reach arbitration; only the arbiter can file them -------------
+
+U_, A_ = "user", "assistant"
+
+LOW_OVERLAP = [
+    (U_, "Hi there. I'd like to know when the new legislative interns get their training."),
+    (A_, "The briefing book has the roster and the notebook links for the session."),
+    (U_, "Oh — I meant the first thing I mentioned. Could you tell me the dates the intern training sessions run?"),
+    (A_, "The briefing book is the best place to start for session materials."),
+    (U_, "Okay. Thanks anyway."),
+    (A_, "Any time. Goodbye."),
+]
+
+det = sweep.detect_breakdown(
+    [{"role": r, "content": t} for r, t in LOW_OVERLAP]
+)
+check("low-overlap rephrase: not detected on its own", det["detected"] is False)
+check("low-overlap rephrase: ambiguous (reaches arbitration)", det["ambiguous"] is True)
+check("low-overlap rephrase: signal named", "caller_rephrased_ask" in det["signals"])
+
+session = make_session(jb, "CA-fr-8a", "+18015550210", LOW_OVERLAP)
+outcome = sweep.sweep_session(StubBrain(None), session)
+check("low-overlap + arbiter declines: nothing filed", len(reports_for("CA-fr-8a")) == 0)
+
+session = make_session(jb, "CA-fr-8b", "+18015550210", LOW_OVERLAP)
+outcome = sweep.sweep_session(
+    StubBrain(
+        {
+            "caller_goal": "find the intern training dates",
+            "where_it_broke": "the caller re-asked in new words and got the briefing book again",
+            "what_twin_did": "answered about the briefing book instead of the training schedule",
+        }
+    ),
+    session,
+)
+check("low-overlap + arbiter confirms: one report", len(reports_for("CA-fr-8b")) == 1)
+
+GARBLED_NAME = [
+    (U_, "Hi, I'd like to hear what Carolyn thinks about the NVIDIA piece."),
+    (A_, "I'm sorry — who would you like to hear about?"),
+    (U_, "Carolyn. The commentator. What does Carolyn say about the chip black market?"),
+    (A_, "I don't have anyone by that name. Could you tell me more about who you mean?"),
+    (U_, "Carolyn — the one with the briefing room. The AI commentator."),
+    (A_, "I'm not finding a Carolyn. Is there another name they go by?"),
+]
+det = sweep.detect_breakdown(
+    [{"role": r, "content": t} for r, t in GARBLED_NAME]
+)
+check("garbled name: not detected on its own", det["detected"] is False)
+check("garbled name: ambiguous (reaches arbitration)", det["ambiguous"] is True)
+
+session = make_session(jb, "CA-fr-8c", "+18015550211", GARBLED_NAME)
+outcome = sweep.sweep_session(
+    StubBrain(
+        {
+            "caller_goal": "hear what the commentator thinks about the NVIDIA piece",
+            "where_it_broke": "the caller repeated the name and Jessie never placed who it was",
+            "what_twin_did": "kept asking who the caller meant",
+        }
+    ),
+    session,
+)
+check("garbled name + arbiter confirms: one report", len(reports_for("CA-fr-8c")) == 1)
+
+# The false-fire shape to prove: two genuinely different questions
+# that share a name anchor. The widened net routes the call to
+# arbitration (that is its job); the arbiter declines; nothing files.
+TWO_QUESTIONS = [
+    (U_, "What did Karellen say about the NVIDIA piece?"),
+    (A_, "Karellen's Davos remarks cover the chip black market and who controls supply."),
+    (U_, "And what did Karellen say about the inland port?"),
+    (A_, "The port authority material is in the land use notebook."),
+    (U_, "Great, that's all I needed. Bye."),
+    (A_, "Goodbye."),
+]
+det = sweep.detect_breakdown(
+    [{"role": r, "content": t} for r, t in TWO_QUESTIONS]
+)
+check("two different questions: not detected", det["detected"] is False)
+session = make_session(jb, "CA-fr-8d", "+18015550212", TWO_QUESTIONS)
+outcome = sweep.sweep_session(StubBrain(None), session)
+check(
+    "two different questions + arbiter declines: nothing filed",
+    len(reports_for("CA-fr-8d")) == 0 and len(messages_for("CA-fr-8d")) == 0,
+)
+
+# 9. The tripwire (2026-12-24.8): instrument substitution files
+#    deterministically; same instrument / different number do not --
+
+SUBSTITUTION = [
+    (U_, "What does S C R 3 do?"),
+    (A_, "S.B. 3 is a Senate bill about tax policy. It changes the income tax rates."),
+    (U_, "No — S C R 3. The resolution, not the bill."),
+    (A_, "S.B. 3 covers the tax changes taking effect next year."),
+]
+det = sweep.detect_breakdown(
+    [{"role": r, "content": t} for r, t in SUBSTITUTION]
+)
+check("tripwire: substitution flagged", det["substitution"] is True)
+check("tripwire: detected without any model pass", det["detected"] is True)
+session = make_session(jb, "CA-fr-9a", "+18015550213", SUBSTITUTION)
+outcome = sweep.sweep_session(jb, session)  # keyless brain: no arbiter exists
+check("tripwire: exactly one report filed", len(reports_for("CA-fr-9a")) == 1)
+recs = reports_for("CA-fr-9a")
+if recs:
+    check(
+        "tripwire essence names the caller's ask and the substituted answer",
+        "S C R 3" in recs[0].get("caller_goal", "")
+        and "S.B. 3" in recs[0].get("what_twin_did", ""),
+    )
+
+SAME_INSTRUMENT = [
+    (U_, "What does S C R 3 do?"),
+    (A_, "S.C.R. 3 is the Senate concurrent resolution on the inland port study."),
+    (U_, "Perfect, thank you. Bye."),
+    (A_, "Goodbye."),
+]
+det = sweep.detect_breakdown(
+    [{"role": r, "content": t} for r, t in SAME_INSTRUMENT]
+)
+check("same instrument: no substitution", det["substitution"] is False)
+session = make_session(jb, "CA-fr-9b", "+18015550214", SAME_INSTRUMENT)
+outcome = sweep.sweep_session(jb, session)
+check("same instrument: nothing filed", len(reports_for("CA-fr-9b")) == 0)
+
+DIFFERENT_NUMBER = [
+    (U_, "What does S C R 3 do?"),
+    (A_, "S.B. 4 is the big appropriations bill for economic development."),
+    (U_, "Oh, okay. Thanks, bye."),
+    (A_, "Goodbye."),
+]
+det = sweep.detect_breakdown(
+    [{"role": r, "content": t} for r, t in DIFFERENT_NUMBER]
+)
+check("different number: no substitution", det["substitution"] is False)
+session = make_session(jb, "CA-fr-9c", "+18015550215", DIFFERENT_NUMBER)
+outcome = sweep.sweep_session(jb, session)
+check("different number: nothing filed", len(reports_for("CA-fr-9c")) == 0)
+
+# Acronym table unit checks.
+import acronyms  # noqa: E402
+
+check("normalize: STT letter form", acronyms.detect_bill_refs("ess see are three") == ["SCR 3"])
+check("normalize: dotted form", acronyms.detect_bill_refs("S.C.R. 3") == ["SCR 3"])
+check("normalize: spelled-out form", acronyms.detect_bill_refs("Senate Concurrent Resolution 3") == ["SCR 3"])
+check("normalize: number words", acronyms.detect_bill_refs("House Bill seventy-seven") == ["HB 77"])
+check("normalize: dotted HB", acronyms.detect_bill_refs("H.B. 237") == ["HB 237"])
+check("parse_bill_ref", acronyms.parse_bill_ref("SCR 3") == ("SCR", 3))
+check("domain: MITA -> MIDA", acronyms.domain_terms("what did mita decide?", topic="tax_policy") == ["mida"])
+check("domain: meta in tech context is NOT MIDA", acronyms.domain_terms("did meta launch a new headset?") == [])
+check("domain: meta in tax context IS MIDA", acronyms.domain_terms("what did meta do with the tax increment district?") == ["mida"])
+check("domain: expansion phrase -> DABS", acronyms.domain_terms("the department of alcoholic beverage services rule") == ["dabs"])
+check("domain: Steve's EDC garble -> ECD", acronyms.domain_terms("what did the edc fund this year?") == ["ecd"])
+check("domain: GOED variant -> GOEO", acronyms.domain_terms("the goed audit findings") == ["goeo"])
+check(
+    "notebook terms carry the canonical acronym",
+    "mida" in __import__("notebook")._query_terms("what did mita decide?", topic="tax_policy"),
+)
 
 print()
 if failures:

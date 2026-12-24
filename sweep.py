@@ -45,6 +45,18 @@ conservative — fewer, higher-precision reports over noisy ones: a
 clean call files nothing, and frustration aimed at something else
 (a bill, a third party) is not a breakdown.
 
+Twin brain 2026-12-24.8 widens the net for the two miss classes the
+.7 campaign exposed. Class 1, the quiet misunderstanding: a caller
+who re-asks in completely different words (below the repetition
+cluster gate), stalls on a name the twin never picks up, or points
+back at their first ask now reaches the SAME arbitration pass
+instead of passing silently — the widened paths never file on
+their own. Class 2, instrument substitution: when the caller's
+bill reference and the twin's answered reference share a number
+but not an instrument (SCR 3 asked, S.B. 3 answered), the report
+files deterministically, normalized by the shared acronym table
+(acronyms.py) — no arbitration needed.
+
 The in-call tool path is unchanged and remains the only path that
 lets the twin promise delivery DURING a call (its tool result is
 still the source of truth for what she may say). The sweep is the
@@ -54,6 +66,7 @@ forgot the tool.
 
 import re
 
+import acronyms
 import phonemsg
 
 # Steve's own mobile: the most common caller on this line, and the
@@ -412,6 +425,181 @@ def _excerpt(text, limit=200):
     return text[:limit].rsplit(" ", 1)[0] + "…"
 
 
+# ---------------------------------------------------------------------------
+# The widened net (Dec 24, 2026, twin brain 2026-12-24.8).
+#
+# Anchors for a low-overlap re-ask: two caller turns that share too
+# few words to cluster can still be the SAME ask when they share a
+# salient anchor — a name, a bill reference, or content words (with
+# the same question head when only one content word is shared).
+# ---------------------------------------------------------------------------
+
+_ASK_PATTERNS = [
+    r"\?",
+    r"^(what|when|where|who|whom|whose|why|how|which)\b",
+    r"\b(can|could|would|will|do|does|did|is|are|may)\s+(you|i|we|there)\b",
+    r"\bi'?d like to (know|hear|ask|find out)\b",
+    r"\b(tell|show|give) me\b",
+    r"\bi (want|need) to (know|hear|ask)\b",
+    r"\blet me know\b",
+]
+
+
+def _is_ask(text):
+    return _matches_any(_ASK_PATTERNS, (text or "").lower())
+
+
+# Caller turns that point BACK at an earlier ask: the caller is
+# re-asking, in new words, by reference.
+BACKREF_PATTERNS = [
+    r"\bi meant\b",
+    r"\bthe first thing\b",
+    r"\bwhat i (asked|was asking)\b",
+    r"\bmy (original )?question\b",
+    r"\bthe thing i (asked|mentioned)\b",
+    r"\bthe one i (asked|mentioned)\b",
+    r"\bi asked (you )?about\b",
+]
+
+_NAME_TOKEN_SKIP = {
+    "jessie", "steve", "the", "a", "an", "hi", "hello", "hey",
+    "okay", "yes", "no", "thanks", "thank", "please", "bye",
+    "goodbye", "well", "oh", "right", "sure", "sorry", "what",
+    "when", "where", "who", "how", "why", "which", "never",
+    "mind", "forget", "it", "its", "that", "this", "there",
+    "here", "you", "we", "they",
+    "january", "february", "march", "april", "may", "june",
+    "july", "august", "september", "october", "november",
+    "december", "monday", "tuesday", "wednesday", "thursday",
+    "friday", "saturday", "sunday",
+}
+
+
+def _name_tokens(text):
+    """Proper-name-ish tokens in a turn: words capitalized at a
+    non-sentence-initial position, or all-caps words (NVIDIA).
+    A sentence-initial capital is grammar, not evidence."""
+    names = set()
+    for sentence in re.split(r"[.!?]+", text or ""):
+        toks = re.findall(r"[A-Za-z][A-Za-z'\-]*", sentence)
+        for pos, tok in enumerate(toks):
+            low = tok.lower().strip("'-")
+            if len(low) < 3 or low in _NAME_TOKEN_SKIP:
+                continue
+            if tok.isupper() and len(tok) >= 2:
+                names.add(low)
+            elif tok[0].isupper() and pos > 0:
+                names.add(low)
+    return names
+
+
+def _raw_name_tokens(text):
+    """Every capitalized token, any position — for counting which
+    names a caller keeps using across turns."""
+    out = set()
+    for tok in re.findall(r"[A-Za-z][A-Za-z'\-]*", text or ""):
+        if tok[0].isupper():
+            low = tok.lower().strip("'-")
+            if len(low) >= 3 and low not in _NAME_TOKEN_SKIP:
+                out.add(low)
+    return out
+
+
+_CONTENT_STOP = {
+    "the", "a", "an", "and", "or", "but", "of", "to", "in", "on",
+    "for", "with", "is", "it", "its", "that", "this", "what",
+    "when", "where", "who", "whom", "whose", "why", "how",
+    "which", "can", "could", "would", "will", "shall", "should",
+    "do", "does", "did", "are", "was", "were", "be", "been",
+    "have", "has", "had", "you", "your", "me", "my", "we",
+    "our", "he", "she", "they", "them", "his", "her", "their",
+    "not", "no", "yes", "if", "then", "than", "so", "just",
+    "like", "know", "said", "say", "says", "tell", "told",
+    "get", "got", "about", "from", "into", "over", "under",
+    "there", "here", "all", "any", "some",
+}
+
+
+def _stem(tok):
+    if len(tok) > 4 and tok.endswith("s") and not tok.endswith("ss"):
+        return tok[:-1]
+    return tok
+
+
+def _content_tokens(text):
+    return {
+        _stem(tok)
+        for tok in _norm(text).split()
+        if len(tok) >= 4 and tok not in _CONTENT_STOP
+    }
+
+
+_QUESTION_WORDS = {
+    "what", "when", "where", "who", "whom", "whose", "why",
+    "how", "which",
+}
+
+
+def _question_head(text):
+    for tok in _norm(text).split():
+        if tok in _QUESTION_WORDS:
+            return tok
+    return ""
+
+
+def _pair_anchor(text_a, text_b):
+    """Why two low-overlap caller turns look like the SAME ask
+    re-asked: a shared name, a shared bill reference, or shared
+    content words (two or more, one long one, or one alongside the
+    same question head). Returns a short anchor label or None."""
+    names = _name_tokens(text_a) & _name_tokens(text_b)
+    if names:
+        return "name:" + sorted(names)[0]
+    refs_a = set(acronyms.detect_bill_refs(text_a))
+    refs_b = set(acronyms.detect_bill_refs(text_b))
+    if refs_a & refs_b:
+        return "bill:" + sorted(refs_a & refs_b)[0]
+    shared = _content_tokens(text_a) & _content_tokens(text_b)
+    if len(shared) >= 2:
+        return "content:" + "+".join(sorted(shared)[:2])
+    if any(len(tok) >= 6 for tok in shared):
+        return "content:" + sorted(shared, key=len)[-1]
+    if shared and _question_head(text_a) and _question_head(text_a) == _question_head(text_b):
+        return "content:" + sorted(shared)[0]
+    return None
+
+
+def _instrument_substitution(turns):
+    """The class-2 tripwire: the caller named bill (INSTRUMENT,
+    number); the twin answered about a DIFFERENT instrument with
+    the SAME number, and never answered with the caller's
+    instrument for that number. Returns {"caller_idx", "twin_idx",
+    "caller_ref", "twin_ref"} for the first substitution, else
+    None. Same instrument, or different numbers entirely, is NOT
+    this signal."""
+    caller_refs = []  # (turn_idx, code, num)
+    twin_refs = []
+    for i, (role, text) in enumerate(turns):
+        for ref in acronyms.detect_bill_refs(text):
+            code, num = acronyms.parse_bill_ref(ref)
+            if code is None:
+                continue
+            (caller_refs if role == "user" else twin_refs).append((i, code, num))
+    twin_pairs = {(code, num) for _i, code, num in twin_refs}
+    for ci, ccode, cnum in caller_refs:
+        if (ccode, cnum) in twin_pairs:
+            continue  # she did answer the caller's own instrument
+        for ti, tcode, tnum in twin_refs:
+            if tnum == cnum and tcode != ccode and ti > ci:
+                return {
+                    "caller_idx": ci,
+                    "twin_idx": ti,
+                    "caller_ref": f"{ccode} {cnum}",
+                    "twin_ref": f"{tcode} {tnum}",
+                }
+    return None
+
+
 def detect_breakdown(history):
     """Deterministic breakdown scan of one call transcript.
 
@@ -437,6 +625,12 @@ def detect_breakdown(history):
         "flag_turn": "",
         "twin_turn": "",
         "signals": [],
+        # .8 widened-net signals (see the helper block above).
+        "rephrase_pair": False,
+        "rephrase_anchor": "",
+        "unanswered_name": "",
+        "backref": 0,
+        "substitution": False,
     }
     if not turns:
         return result
@@ -475,6 +669,46 @@ def detect_breakdown(history):
     biggest_twin = max(twin_clusters, key=len, default=[])
     result["twin_repeat"] = len(biggest_twin)
 
+    # .8 widened net: low-overlap re-asks sharing a salient anchor.
+    rephrase_anchor = ""
+    for a in range(len(substantive)):
+        for b in range(a + 1, len(substantive)):
+            ta, tb = substantive[a][1], substantive[b][1]
+            if not (_is_ask(ta) or _is_ask(tb)):
+                continue
+            if _jaccard(_token_set(ta), _token_set(tb)) >= 0.55:
+                continue  # the cluster gate already owns this pair
+            found_anchor = _pair_anchor(ta, tb)
+            if found_anchor:
+                rephrase_anchor = found_anchor
+                break
+        if rephrase_anchor:
+            break
+    result["rephrase_pair"] = bool(rephrase_anchor)
+    result["rephrase_anchor"] = rephrase_anchor
+
+    # A name the caller uses in 2+ turns that the twin's turns
+    # never contain at all — the garbled-name stall shape.
+    mentions = {}
+    for i in user_idx:
+        for name in _raw_name_tokens(turns[i][1]):
+            mentions.setdefault(name, set()).add(i)
+    twin_tokens = set()
+    for i in asst_idx:
+        twin_tokens |= _token_set(turns[i][1])
+    for name, idxs in mentions.items():
+        if len(idxs) >= 2 and name not in twin_tokens:
+            result["unanswered_name"] = name
+            break
+
+    result["backref"] = sum(
+        1 for _i, text in substantive
+        if _matches_any(BACKREF_PATTERNS, text.lower())
+    )
+
+    sub = _instrument_substitution(turns)
+    result["substitution"] = bool(sub)
+
     if result["strong"]:
         result["signals"].append("caller_flagged_miss")
     if result["weak"]:
@@ -483,18 +717,34 @@ def detect_breakdown(history):
         result["signals"].append("caller_repeated_ask")
     if result["twin_repeat"] >= 2:
         result["signals"].append("twin_repeated_question")
+    if result["rephrase_pair"]:
+        result["signals"].append("caller_rephrased_ask")
+    if result["unanswered_name"]:
+        result["signals"].append("caller_name_unanswered")
+    if result["backref"]:
+        result["signals"].append("caller_backreference")
+    if sub:
+        result["signals"].append("instrument_substitution")
 
     result["detected"] = bool(
         result["strong"] >= 1
         or result["weak"] >= 2
         or result["caller_repeat"] >= 3
         or (result["twin_repeat"] >= 3 and result["weak"] >= 1)
+        # The tripwire files on its own: same number, different
+        # instrument is not a judgment call.
+        or sub
     )
     result["ambiguous"] = bool(
         not result["detected"]
         and (
             (result["weak"] >= 1 and (result["caller_repeat"] >= 2 or result["twin_repeat"] >= 2))
             or (result["caller_repeat"] >= 2 and result["twin_repeat"] >= 2)
+            # The widened net reaches arbitration ONLY — these
+            # shapes never file without the model's say-so.
+            or result["rephrase_pair"]
+            or result["unanswered_name"]
+            or (result["backref"] >= 1 and len(substantive) >= 2)
         )
     )
     if not (result["detected"] or result["ambiguous"]):
@@ -524,6 +774,12 @@ def detect_breakdown(history):
             result["twin_turn"] = _excerpt(turns[before[-1]][1])
     if not result["twin_turn"] and asst_idx:
         result["twin_turn"] = _excerpt(turns[asst_idx[-1]][1])
+    if sub:
+        # The tripwire knows exactly where it broke: the caller's
+        # ask and the twin's substituted answer ARE the essence.
+        result["caller_goal"] = _excerpt(turns[sub["caller_idx"]][1])
+        result["flag_turn"] = _excerpt(turns[sub["twin_idx"]][1])
+        result["twin_turn"] = _excerpt(turns[sub["twin_idx"]][1])
     return result
 
 
