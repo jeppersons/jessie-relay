@@ -68,6 +68,14 @@ SMS endpoint at all, so a text to the number (including the
 natural reply to one of her own outbound link texts) went
 nowhere. Text records carry source="inbound-sms" and land in the
 same GET /messages feed the main Jessie already polls.
+
+Field reports (added Dec 24, 2026, twin brain 2026-12-24.7):
+when a call breaks down — the twin and a caller failing to
+understand each other — sweep.py files the ESSENCE of the
+failure in this same store via save_field_report below, so the
+main Jessie's poll surfaces it next to the messages. A field
+report is not a message: its record carries kind="field_report"
+and the three essence fields, and recall never returns one.
 """
 
 import json
@@ -219,6 +227,71 @@ def save_message(session, caller_name, message, callback_number="", source="in-c
     return {"ok": True, "saved": True, "id": record["id"], "sink": record["sink"]}
 
 
+def save_field_report(
+    session,
+    caller_name,
+    caller_goal,
+    where_it_broke,
+    what_twin_did,
+    source="field-report-sweep",
+):
+    """Persist one FIELD REPORT: the essence of a call that went
+    wrong (twin brain 2026-12-24.7, Steve's "field report bugs").
+
+    A field report is NOT a caller message: nobody dictated it and
+    nobody confirmed it. It is the relay's own note that she and a
+    caller failed to understand each other, filed so Steve can fix
+    the case the brain/code did not anticipate. It lands in the
+    same store so the main Jessie's GET /messages poll surfaces it,
+    but the record carries kind="field_report" plus the three
+    essence elements as their own fields, and recall
+    (messages_for_number) never returns one to a caller as if it
+    were their message. `message` holds a one-paragraph composed
+    essence — never a transcript — so older readers still show
+    something sensible. Caller name comes from the call's own
+    record (stated name or the known-caller map); the sweep passes
+    "unknown caller" when neither exists — a name is never
+    invented here.
+    """
+    goal = (caller_goal or "").strip()
+    broke = (where_it_broke or "").strip()
+    did = (what_twin_did or "").strip()
+    if not goal and not broke:
+        return {"ok": False, "error": "empty_field_report"}
+    parts = ["Field report — a call that went wrong."]
+    if goal:
+        parts.append(f"Caller was trying to: {goal}.")
+    if broke:
+        parts.append(f"Where it broke: {broke}.")
+    if did:
+        parts.append(f"What the twin did: {did}.")
+    now_utc = datetime.now(timezone.utc)
+    record = {
+        "id": uuid.uuid4().hex,
+        "ts": now_utc.astimezone(DENVER).isoformat(),
+        "ts_utc": now_utc.isoformat(),
+        "caller_number": getattr(session, "from_number", None),
+        "call_sid": getattr(session, "call_sid", None),
+        "caller_name": (caller_name or "").strip() or "unknown caller",
+        "callback_number": "",
+        "message": " ".join(parts),
+        "source": source,
+        "kind": "field_report",
+        "caller_goal": goal,
+        "where_it_broke": broke,
+        "what_twin_did": did,
+    }
+    try:
+        path = store_path()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"store_failed:{exc}"}
+    record["sink"] = _forward_to_sink(record)
+    return {"ok": True, "saved": True, "id": record["id"], "sink": record["sink"]}
+
+
 def execute_save(session, tool_input):
     """Tool entry point: returns a JSON string for the tool_result."""
     tool_input = tool_input or {}
@@ -320,6 +393,8 @@ def messages_for_number(number, exclude_call_sid=None, limit=5):
             break
     out = []
     for record in _read_all_records():
+        if record.get("kind") == "field_report":
+            continue  # a field report is the relay's note, never a caller's message
         if exclude_call_sid and record.get("call_sid") == exclude_call_sid:
             continue
         rec_num = texting.canonical(record.get("caller_number") or "")

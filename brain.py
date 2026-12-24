@@ -645,6 +645,96 @@ class JessieBrain:
             "callback_number": str(parsed.get("callback_number", "")).strip(),
         }
 
+    def extract_breakdown_via_model(self, history):
+        """Extraction-only model pass for the sweep's field reports.
+
+        Used ONLY when sweep.py's deterministic scan found SOME
+        breakdown signals in the transcript but not enough to file
+        a field report on its own. This never speaks to the caller
+        and never decides whether to save — it only reads the
+        transcript and returns {"caller_goal", "where_it_broke",
+        "what_twin_did"} (the essence of the breakdown) or None
+        (no breakdown). The save itself is
+        phonemsg.save_field_report, called by the sweep. Twin brain
+        2026-12-24.7.
+        """
+        if not (self.api_key and self.is_anthropic):
+            return None
+        transcript = "\n".join(
+            f"{'CALLER' if t.get('role') == 'user' else 'JESSIE'}: {t.get('content', '')}"
+            for t in history
+        )
+        if not transcript.strip():
+            return None
+        body = json.dumps(
+            {
+                "model": self.model,
+                "max_tokens": 500,
+                "system": (
+                    "You review a phone-call transcript for a BREAKDOWN "
+                    "between the caller and Jessie, an AI phone "
+                    "assistant. A breakdown means the two of them "
+                    "failed to understand each other: Jessie answered "
+                    "a different question than the caller asked, the "
+                    "caller had to repeat or rephrase the same request "
+                    "without getting through, the caller said Jessie "
+                    "was not listening or not answering what they "
+                    "asked, or the caller gave up BECAUSE of the "
+                    "misunderstanding. Frustration about anything else "
+                    "— a bill, a company, a third party, Steve's "
+                    "views — is NOT a breakdown. A call that went "
+                    "well, or where the caller simply left a message "
+                    "in the normal way, is not a breakdown either. If "
+                    "there WAS a breakdown, reply with ONLY a JSON "
+                    'object: {"caller_goal": "<what the caller was '
+                    'trying to do, in a few plain words>", '
+                    '"where_it_broke": "<where the exchange broke '
+                    'down, one short plain sentence>", "what_twin_did": '
+                    '"<what Jessie did instead, one short plain '
+                    'sentence>"}. State the essence only, in plain '
+                    "words — do not quote the transcript at length. "
+                    "If there was NO breakdown, reply with ONLY: null"
+                ),
+                "messages": [{"role": "user", "content": transcript}],
+            }
+        ).encode()
+        req = urllib.request.Request(
+            self.base_url + "/messages",
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "x-api-key": self.api_key,
+                "anthropic-version": ANTHROPIC_VERSION,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode())
+        except Exception:  # noqa: BLE001 - extraction failure must not break the sweep
+            return None
+        text = "".join(
+            block.get("text", "")
+            for block in data.get("content", [])
+            if block.get("type") == "text"
+        ).strip()
+        if not text or text.lower() == "null":
+            return None
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(parsed, dict):
+            return None
+        essence = {
+            "caller_goal": str(parsed.get("caller_goal", "")).strip(),
+            "where_it_broke": str(parsed.get("where_it_broke", "")).strip(),
+            "what_twin_did": str(parsed.get("what_twin_did", "")).strip(),
+        }
+        if not (essence["caller_goal"] or essence["where_it_broke"]):
+            return None
+        return essence
+
     def _call_anthropic(self, messages, session=None):
         body = json.dumps(
             {

@@ -28,6 +28,23 @@ a call's WebSocket closes, for EVERY call. The sweep:
    saved.
 5. If the transcript holds no message-taking at all, saves nothing.
 
+Field reports (added Dec 24, 2026, twin brain 2026-12-24.7):
+sweep_session also runs a breakdown pass over EVERY call. When she
+and a caller failed to understand each other — she answered a
+different question than asked, the caller had to repeat themselves
+without getting through, the caller flagged the miss or gave up —
+the failure itself is filed to the same store via
+phonemsg.save_field_report as the ESSENCE of what went wrong
+(what the caller was trying to do, where it broke, what she did
+instead), so Steve can fix the case nobody anticipated. Detection
+is deterministic first (explicit flag phrases, verbatim-repetition
+clusters on either side); only when the signals are present but
+ambiguous does it ask the brain for one extraction-style pass
+(brain.extract_breakdown_via_model) to arbitrate. The bias is
+conservative — fewer, higher-precision reports over noisy ones: a
+clean call files nothing, and frustration aimed at something else
+(a bill, a third party) is not a breakdown.
+
 The in-call tool path is unchanged and remains the only path that
 lets the twin promise delivery DURING a call (its tool result is
 still the source of truth for what she may say). The sweep is the
@@ -314,8 +331,308 @@ def _already_saved(session, message):
     return False
 
 
+# ---------------------------------------------------------------------------
+# Field reports: breakdown detection (twin brain 2026-12-24.7).
+#
+# Signals are counted on CALLER turns only — the twin does not flag
+# her own misses in her own words. STRONG phrases indict the
+# exchange itself ("that's not what I asked", "you're not
+# listening"); one is enough. WEAK phrases ("never mind", "forget
+# it", "like I said") are ordinary phone speech on their own and
+# only count in combination. Repetition is measured by clustering
+# substantially-the-same turns (token-set Jaccard): a caller who
+# has to make the same ask three times, or a twin who asks the same
+# clarifying question three times, is a breakdown even if nobody
+# ever says so. A caller hanging up mid-confusion leaves no marker
+# in the transcript itself; the repetition/frustration signals
+# above are what stand for it.
+# ---------------------------------------------------------------------------
+
+# Caller phrases that, by themselves, say the exchange broke.
+BREAKDOWN_STRONG = [
+    r"that'?s not what i (asked|said|meant)",
+    r"not what i (asked|meant)",
+    r"you'?re not listening",
+    r"you (are|keep) not (listening|answering|understanding)",
+    r"you don'?t understand",
+    r"you misunderstood",
+    r"you'?re not answering",
+    r"this is(n'?t| not) working",
+    r"you keep (asking|saying) the same",
+]
+
+# Caller phrases that hint at a breakdown but are also ordinary
+# speech ("never mind the calendar — different topic"): they need
+# corroboration before anything is filed.
+BREAKDOWN_WEAK = [
+    r"never ?mind",
+    r"forget it",
+    r"i give up",
+    r"doesn'?t matter",
+    r"i already (told|said|asked)",
+    r"like i said",
+    r"as i said",
+    r"for the (second|third|fourth|last) time",
+]
+
+
+def _token_set(text):
+    return set(_norm(text).split())
+
+
+def _jaccard(a, b):
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+def _repeat_clusters(turns, min_words, threshold):
+    """Cluster substantially-the-same turns. Returns a list of
+    clusters, each a list of turn indices into `turns`."""
+    clusters = []  # each: {"rep": token set, "indices": [...]}
+    for idx, text in turns:
+        if len(_norm(text).split()) < min_words:
+            continue
+        tokens = _token_set(text)
+        for cluster in clusters:
+            if _jaccard(tokens, cluster["rep"]) >= threshold:
+                cluster["indices"].append(idx)
+                break
+        else:
+            clusters.append({"rep": tokens, "indices": [idx]})
+    return [c["indices"] for c in clusters]
+
+
+def _excerpt(text, limit=200):
+    """One turn, whitespace-collapsed and clipped — an essence
+    fragment, never a transcript."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0] + "…"
+
+
+def detect_breakdown(history):
+    """Deterministic breakdown scan of one call transcript.
+
+    Returns signal counts plus the verdict shape the sweep files
+    from: {"detected", "ambiguous", ...}. "detected" means the
+    deterministic evidence alone justifies a field report;
+    "ambiguous" means some signal is present but the model pass
+    should arbitrate; neither means the call was clean.
+    """
+    turns = [
+        (t.get("role", ""), (t.get("content") or "").strip())
+        for t in history
+        if (t.get("content") or "").strip()
+    ]
+    result = {
+        "detected": False,
+        "ambiguous": False,
+        "strong": 0,
+        "weak": 0,
+        "caller_repeat": 0,
+        "twin_repeat": 0,
+        "caller_goal": "",
+        "flag_turn": "",
+        "twin_turn": "",
+        "signals": [],
+    }
+    if not turns:
+        return result
+
+    user_idx = [i for i, (role, _) in enumerate(turns) if role == "user"]
+    asst_idx = [i for i, (role, _) in enumerate(turns) if role == "assistant"]
+
+    strong_turns = []
+    weak_turns = []
+    for i in user_idx:
+        low = turns[i][1].lower()
+        if _matches_any(BREAKDOWN_STRONG, low):
+            strong_turns.append(i)
+        elif _matches_any(BREAKDOWN_WEAK, low):
+            weak_turns.append(i)
+    result["strong"] = len(strong_turns)
+    result["weak"] = len(weak_turns)
+
+    # Repetition: substantive caller turns only (skip confirmations,
+    # farewells, requests-about-messages, pure name statements).
+    substantive = []
+    for i in user_idx:
+        text = turns[i][1]
+        if _is_confirmation(text) or _is_farewell(text) or _is_request(text):
+            continue
+        if len(text.split()) <= 6 and _matches_any(NAME_PATTERNS, text):
+            continue
+        substantive.append((i, text))
+    caller_clusters = _repeat_clusters(substantive, min_words=4, threshold=0.55)
+    biggest_caller = max(caller_clusters, key=len, default=[])
+    result["caller_repeat"] = len(biggest_caller)
+
+    twin_clusters = _repeat_clusters(
+        [(i, turns[i][1]) for i in asst_idx], min_words=6, threshold=0.7
+    )
+    biggest_twin = max(twin_clusters, key=len, default=[])
+    result["twin_repeat"] = len(biggest_twin)
+
+    if result["strong"]:
+        result["signals"].append("caller_flagged_miss")
+    if result["weak"]:
+        result["signals"].append("caller_frustration_hints")
+    if result["caller_repeat"] >= 2:
+        result["signals"].append("caller_repeated_ask")
+    if result["twin_repeat"] >= 2:
+        result["signals"].append("twin_repeated_question")
+
+    result["detected"] = bool(
+        result["strong"] >= 1
+        or result["weak"] >= 2
+        or result["caller_repeat"] >= 3
+        or (result["twin_repeat"] >= 3 and result["weak"] >= 1)
+    )
+    result["ambiguous"] = bool(
+        not result["detected"]
+        and (
+            (result["weak"] >= 1 and (result["caller_repeat"] >= 2 or result["twin_repeat"] >= 2))
+            or (result["caller_repeat"] >= 2 and result["twin_repeat"] >= 2)
+        )
+    )
+    if not (result["detected"] or result["ambiguous"]):
+        return result
+
+    # Essence pieces, deterministic: the goal is the caller's most
+    # repeated substantive ask (or their first one); the break is
+    # the turn that flagged it; the twin's part is what she said
+    # immediately before that flag.
+    if biggest_caller:
+        rep_idx = max(biggest_caller, key=lambda i: len(turns[i][1]))
+        result["caller_goal"] = _excerpt(turns[rep_idx][1])
+    elif substantive:
+        result["caller_goal"] = _excerpt(turns[substantive[0][0]][1])
+
+    flag_idx = None
+    if strong_turns:
+        flag_idx = strong_turns[0]
+    elif weak_turns:
+        flag_idx = weak_turns[0]
+    elif biggest_caller:
+        flag_idx = biggest_caller[-1]
+    if flag_idx is not None:
+        result["flag_turn"] = _excerpt(turns[flag_idx][1])
+        before = [i for i in asst_idx if i < flag_idx]
+        if before:
+            result["twin_turn"] = _excerpt(turns[before[-1]][1])
+    if not result["twin_turn"] and asst_idx:
+        result["twin_turn"] = _excerpt(turns[asst_idx[-1]][1])
+    return result
+
+
+def _report_duplicates_saved_message(session, essence):
+    """Distinctness: if the 'breakdown' essence is just the content
+    of a message this call already saved, it is not a separate
+    field report — the message-taking WAS the call's business."""
+    saved = [
+        _norm(m.get("message", ""))
+        for m in getattr(session, "saved_messages", []) or []
+    ]
+    saved = [s for s in saved if s]
+    if not saved:
+        return False
+    for key in ("caller_goal", "where_it_broke"):
+        n = _norm(essence.get(key, ""))
+        if not n:
+            continue
+        for s in saved:
+            if n in s or s in n:
+                return True
+    return False
+
+
+def sweep_field_report(brain, session):
+    """File ONE field report if this call broke down.
+
+    Returns a result dict (for the relay logs). Never raises for
+    ordinary bad transcripts; sweep_session also guards the call.
+    """
+    if getattr(session, "field_reports", None):
+        return {"field_report": False, "reason": "already_filed_this_call"}
+    history = getattr(session, "history", []) or []
+    if not history:
+        return {"field_report": False, "reason": "empty_transcript"}
+
+    det = detect_breakdown(history)
+    if det["detected"]:
+        essence = {
+            "caller_goal": det["caller_goal"],
+            "where_it_broke": det["flag_turn"],
+            "what_twin_did": det["twin_turn"],
+        }
+    elif det["ambiguous"]:
+        # Signals are present but short of proof: one extraction-
+        # style model pass arbitrates, exactly as the message sweep
+        # uses its extractor. No extractor (or a None verdict)
+        # means no report — conservative by design.
+        extractor = getattr(brain, "extract_breakdown_via_model", None)
+        essence = None
+        if extractor is not None:
+            try:
+                essence = extractor(history)
+            except Exception:  # noqa: BLE001 - the pass must not break the sweep
+                essence = None
+        if essence is None:
+            return {"field_report": False, "reason": "ambiguous_but_unconfirmed"}
+    else:
+        return {"field_report": False, "reason": "no_breakdown_detected"}
+
+    if _report_duplicates_saved_message(session, essence):
+        return {"field_report": False, "reason": "breakdown_is_saved_message"}
+
+    user_texts = [
+        (t.get("content") or "")
+        for t in history
+        if t.get("role") == "user"
+    ]
+    caller_name = (
+        _extract_name(user_texts)
+        or KNOWN_CALLERS.get(getattr(session, "from_number", None), "")
+        or "unknown caller"
+    )
+    result = phonemsg.save_field_report(
+        session,
+        caller_name,
+        essence.get("caller_goal", ""),
+        essence.get("where_it_broke", ""),
+        essence.get("what_twin_did", ""),
+    )
+    if result.get("ok"):
+        filed = getattr(session, "field_reports", None)
+        if filed is None:
+            filed = session.field_reports = []
+        filed.append({"id": result.get("id")})
+        return {
+            "field_report": True,
+            "id": result.get("id"),
+            "sink": result.get("sink"),
+            "signals": det["signals"],
+        }
+    return {"field_report": False, "reason": result.get("error", "save_failed")}
+
+
 def sweep_session(brain, session):
-    """End-of-call sweep: save any left message not already saved.
+    """End-of-call sweep: the message sweep, then the field-report
+    pass. Returns one result dict describing both (for the relay
+    logs)."""
+    outcome = _sweep_message(brain, session)
+    try:
+        outcome["field_report"] = sweep_field_report(brain, session)
+    except Exception:  # noqa: BLE001 - a field report must never break the sweep
+        outcome["field_report"] = {"field_report": False, "reason": "field_report_error"}
+    return outcome
+
+
+def _sweep_message(brain, session):
+    """Message half of the end-of-call sweep: save any left message
+    not already saved.
 
     Returns a result dict describing what happened (for the relay
     logs). Never raises for ordinary bad transcripts.
