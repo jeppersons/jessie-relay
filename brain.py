@@ -648,7 +648,7 @@ class JessieBrain:
         body = json.dumps(
             {
                 "model": self.model,
-                "max_tokens": 400,
+                "max_tokens": 700,
                 "system": self._system_prompt(session) if session else SYSTEM_PROMPT,
                 "messages": messages,
                 "tools": google_tools.TOOL_DEFINITIONS + phonemsg.TOOL_DEFINITIONS + texting.TOOL_DEFINITIONS + notebook.TOOL_DEFINITIONS,
