@@ -21,6 +21,9 @@ Sending:
   ones in LINKS below; the number is on the opt-in list (exact
   normalized match); Twilio is configured. Only then does it POST to Twilio's
   Messages API (same urllib + Basic-auth pattern as outbound.py).
+  (Dec 24, 2026: on a call, the membership question is no longer
+  asked here — see the single-verdict note below. The check above
+  remains for callers outside a call session.)
 - Every outcome (sent or refused) is appended to text-sends.jsonl
   beside the opt-in store, so there is an audit trail.
 - The tool result is the source of truth for what the twin may say:
@@ -36,12 +39,35 @@ The setup-time gate (added Dec 8, 2026):
   setup calls check_optin on the other party's number for EVERY
   call, before the model says a word, and the verdict is stated in
   the system prompt as a code-computed fact (same pattern as the
-  date line). The send-path check stays — it re-verifies at the
-  moment of sending.
-- EVERY check (setup or send path) goes through check_optin, which
-  appends one line to optin-checks.jsonl beside the store and
-  prints a flushed line for the Fly logs. A check that leaves no
-  trace is a check that can't be audited.
+  date line).
+- The setup check goes through check_optin, which appends one line
+  to optin-checks.jsonl beside the store and prints a flushed line
+  for the Fly logs. A check that leaves no trace is a check that
+  can't be audited. Send decisions are logged to the same files
+  (see the single-verdict note below).
+
+The single-verdict design (Dec 24, 2026, Steve's directive):
+- The production failure that forced this: on Steve's test call,
+  the setup verdict said he IS on the list — but when he asked for
+  a link by text, the send path ran a SECOND check, on a number
+  the model supplied in the tool call rather than the number he
+  was calling from, and refused him. Two checks, two answers, and
+  the wrong one won; no retry could get past it.
+- So now there is exactly ONE authoritative verdict per call: the
+  one computed in code at setup, against the number the other
+  party is actually on, carried on the session (caller_optin) as
+  a constant indicator for the whole conversation. The send tool
+  (execute_send) takes its recipient from that verdict — pinned;
+  the model no longer has a recipient argument at all — and the
+  gate at send time is that verdict: ON sends, OFF refuses, a
+  missing verdict refuses (fail closed). No second membership
+  check runs at send time, and the tool cannot send to any other
+  number. Every send decision is still audited: the decision is
+  appended to optin-checks.jsonl with verdict_source
+  "session-setup", and the outcome to text-sends.jsonl.
+- send_link_text keeps its own check_optin gate ONLY for direct
+  callers outside a call session (tests, maintenance); when the
+  session verdict is passed in, it governs instead.
 
 Dec 20, 2026 build (STAGED — not deployed): LINKS grows from seven
 to fifteen — episode20, the Mark Twain set (page, teaser,
@@ -476,9 +502,17 @@ def _log_outcome(record):
         pass
 
 
-def send_link_text(to_number, link, opener=None):
+def send_link_text(to_number, link, opener=None, verdict=None):
     """Send one approved link by text, if and only if the number has
-    opted in. Returns a result dict; never raises."""
+    opted in. Returns a result dict; never raises.
+
+    Gate: when `verdict` is given — the session's setup verdict, on
+    the call path (see execute_send) — it governs: the send proceeds
+    only if that verdict is ON and covers exactly this number, and
+    NO fresh membership check runs (Steve's single-verdict design,
+    Dec 24, 2026). Without a verdict (direct callers outside a
+    session), the number is checked fresh through check_optin, as
+    before."""
     if link not in LINKS:
         return {"ok": False, "error": "unknown_link"}
     to = canonical(to_number)
@@ -486,12 +520,41 @@ def send_link_text(to_number, link, opener=None):
         result = {"ok": False, "error": "no_number"}
         _log_outcome({"to": to_number, "link": link, **result})
         return result
-    if not check_optin(to, context="send_link_text")["opted_in"]:
+    if verdict is not None:
+        if canonical(verdict.get("number", "")) != to or not verdict.get("opted_in"):
+            result = {"ok": False, "error": "not_opted_in", "to": to, "link": link}
+            _log_check(
+                {
+                    **verdict,
+                    "context": "send_link_text",
+                    "verdict_source": "session-setup",
+                }
+            )
+            _log_outcome({**result, "verdict_source": "session-setup"})
+            return result
+        _log_check(
+            {
+                **verdict,
+                "context": "send_link_text",
+                "verdict_source": "session-setup",
+            }
+        )
+        print(
+            "opt-in verdict (session-setup): "
+            + to
+            + " -> ON list"
+            + (f" ({verdict.get('name')})" if verdict.get("name") else "")
+            + "; send proceeding under the setup verdict",
+            flush=True,
+        )
+    elif not check_optin(to, context="send_link_text")["opted_in"]:
         result = {"ok": False, "error": "not_opted_in", "to": to, "link": link}
         _log_outcome(result)
         return result
     if not outbound.configured():
         result = {"ok": False, "error": "texting_not_configured", "to": to, "link": link}
+        if verdict is not None:
+            result["verdict_source"] = "session-setup"
         _log_outcome(result)
         return result
     sid = os.environ.get("TWILIO_ACCOUNT_SID", "")
@@ -518,6 +581,8 @@ def send_link_text(to_number, link, opener=None):
         result = {"ok": False, "error": "twilio_error", "status": exc.code, "to": to, "link": link}
     except Exception as exc:  # noqa: BLE001 - a send attempt must never crash a call
         result = {"ok": False, "error": f"send_failed:{exc}", "to": to, "link": link}
+    if verdict is not None:
+        result["verdict_source"] = "session-setup"
     _log_outcome(result)
     return result
 
@@ -526,10 +591,15 @@ TOOL_DEFINITIONS = [
     {
         "name": "send_link_text",
         "description": (
-            "Text one of the approved Mount Olympus links to a "
-            "phone number. The tool itself checks the opt-in list in "
-            "code before sending: it can only send to a number that "
-            "has opted in by email, and it can only send the links "
+            "Text one of the approved Mount Olympus links to the "
+            "person on this call. The recipient is pinned in code "
+            "to the number they are on — you cannot choose or "
+            "change it, and the tool accepts no recipient from "
+            "you. Whether a text may go out was settled in code "
+            "when this call connected: the opt-in verdict stated "
+            "in your instructions for this call governs, and the "
+            "tool sends under that verdict with no second check. "
+            "It can only send the links "
             "in the 'link' list - the front door, Jessie in the "
             "Bottle, the website, the Legislators Briefing Book, "
             "the Legislative Briefing Dashboard, the AI in Utah "
@@ -545,8 +615,7 @@ TOOL_DEFINITIONS = [
             "page, Episode 20 of Jessie & Her Old Man, the Meet "
             "Ada page, the Meet Karellen page, Karellen on NVIDIA "
             "chips and the black market, and Karellen on the "
-            "extraction economy. Confirm the number with the "
-            "caller first. The result is the truth: only if it "
+            "extraction economy. The result is the truth: only if it "
             "says the text was sent may you say so. If it says the "
             "number is not on the opt-in list, no text went out - "
             "explain the email opt-in and offer to take a message "
@@ -555,14 +624,6 @@ TOOL_DEFINITIONS = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "to_number": {
-                    "type": "string",
-                    "description": (
-                        "The mobile number to text, as confirmed "
-                        "with the caller - usually the number they "
-                        "are calling from, if they say it is theirs."
-                    ),
-                },
                 "link": {
                     "type": "string",
                     "enum": [
@@ -593,19 +654,68 @@ TOOL_DEFINITIONS = [
                     "description": "Which approved link to send.",
                 },
             },
-            "required": ["to_number", "link"],
+            "required": ["link"],
         },
     }
 ]
 
 
 def execute_send(session, tool_input):
-    """Tool entry point: returns a JSON string for the tool_result."""
+    """Tool entry point: returns a JSON string for the tool_result.
+
+    Steve's single-verdict design (Dec 24, 2026): the recipient is
+    PINNED to the number Session.setup checked — verdict["number"],
+    the other party on this call — and the gate is that setup
+    verdict itself (session.caller_optin), the constant indicator
+    for the whole conversation. The model supplies only the link:
+    any recipient in the tool input is ignored, no second
+    membership check runs here, and the send cannot reach any
+    other number. Fail closed: a missing verdict (setup never ran
+    or its check failed) refuses, and so does an OFF verdict.
+    """
     tool_input = tool_input or {}
-    to_number = (tool_input.get("to_number") or "").strip()
-    if not to_number and session is not None:
-        to_number = getattr(session, "from_number", None) or ""
-    result = send_link_text(to_number, (tool_input.get("link") or "").strip())
+    link = (tool_input.get("link") or "").strip()
+    verdict = (
+        getattr(session, "caller_optin", None) if session is not None else None
+    )
+    if not verdict:
+        result = {
+            "ok": False,
+            "error": "no_setup_verdict",
+            "link": link,
+            "verdict_source": "session-setup",
+        }
+        _log_outcome({"to": "", **result})
+        result["note"] = (
+            "The text could not be sent. Apologize, say the text "
+            "line is having trouble right now, and offer to take a "
+            "message for Steve. Do not promise a text."
+        )
+        return json.dumps(result)
+    if not verdict.get("opted_in"):
+        result = {
+            "ok": False,
+            "error": "not_opted_in",
+            "to": verdict.get("number", ""),
+            "link": link,
+            "verdict_source": "session-setup",
+        }
+        _log_check(
+            {
+                **verdict,
+                "context": "send_link_text",
+                "verdict_source": "session-setup",
+            }
+        )
+        _log_outcome(result)
+        result["note"] = (
+            "That number is NOT on the opt-in list, so no text was "
+            "sent. Do not promise one. Explain the one email opt-in "
+            "(email jessie@muse.ai with their mobile number in the "
+            "body) and offer to take a message for Steve instead."
+        )
+        return json.dumps(result)
+    result = send_link_text(verdict.get("number", ""), link, verdict=verdict)
     if result.get("ok"):
         result["note"] = (
             "The text was sent. You may tell the caller it is on its "

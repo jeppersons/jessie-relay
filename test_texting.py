@@ -23,6 +23,14 @@ Proves:
    send_link_text tool definition's link enum matches LINKS key
    for key — the two gates on the same list can never drift
    apart silently.
+8. The single-verdict send path (Dec 24, 2026, Steve's directive):
+   execute_send's recipient is PINNED to the session's setup
+   verdict and that verdict is the only gate — a bogus
+   model-supplied recipient cannot take effect and no second
+   membership check runs; an OFF verdict refuses at send; a
+   missing verdict (caller_optin=None) refuses, fail closed.
+   The Twilio POST is stubbed (urllib.request.urlopen replaced);
+   no real text is ever sent.
 """
 
 import json
@@ -30,6 +38,7 @@ import os
 import sys
 import tempfile
 import urllib.parse
+import urllib.request
 
 _TMP = tempfile.mkdtemp(prefix="texting-test-")
 os.environ["OPTINS_FILE"] = os.path.join(_TMP, "optins.jsonl")
@@ -176,6 +185,89 @@ def main():
     enum = tool["input_schema"]["properties"]["link"]["enum"]
     assert set(enum) == expected_links and len(enum) == 23, enum
     print("7. approved link set pinned: 23 links, LINKS == tool enum OK")
+
+    # 8. the single-verdict send path (Dec 24, 2026): the tool's
+    # recipient is pinned to the session's setup verdict, that
+    # verdict is the only gate, and no second membership check
+    # runs at send time. Twilio is stubbed at urlopen; the
+    # membership checker is wrapped to prove it stays silent.
+    checks_seen = []
+    real_check_optin = texting.check_optin
+
+    def counting_check_optin(number, context=""):
+        checks_seen.append((number, context))
+        return real_check_optin(number, context)
+
+    twilio_posts = []
+
+    class _StubResp:
+        def read(self):
+            return json.dumps({"sid": "SM-pin-test"}).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_urlopen(req, timeout=30):
+        twilio_posts.append(req)
+        return _StubResp()
+
+    real_urlopen = urllib.request.urlopen
+    texting.check_optin = counting_check_optin
+    urllib.request.urlopen = fake_urlopen
+    try:
+        # (a) setup verdict ON (Steve, from the seed): a send asked
+        # for with a BOGUS model-supplied recipient still goes to
+        # the session number, gated by the setup verdict alone.
+        sess = b.new_session()
+        sess.setup(
+            {"type": "setup", "callSid": "CAtest-pin", "from": "+18017079100",
+             "to": "+13853816262"}
+        )
+        assert sess.caller_optin["opted_in"] is True
+        checks_seen.clear()
+        out = json.loads(
+            texting.execute_send(
+                sess,
+                {"to_number": "+18015559999", "link": "karellen_intro"},
+            )
+        )
+        assert out["ok"] is True and out["to"] == "+18017079100", out
+        assert out["verdict_source"] == "session-setup", out
+        assert len(twilio_posts) == 1, twilio_posts
+        form = urllib.parse.parse_qs(twilio_posts[0].data.decode())
+        assert form["To"] == ["+18017079100"], form
+        assert "karellen-briefing-room" in form["Body"][0], form
+        assert checks_seen == [], checks_seen  # no second check ran
+
+        # (b) setup verdict OFF: refused at send, no network, and
+        # still no fresh membership check.
+        sess_off = b.new_session()
+        sess_off.setup(
+            {"type": "setup", "callSid": "CAtest-off", "from": "+18015559999",
+             "to": "+13853816262"}
+        )
+        assert sess_off.caller_optin["opted_in"] is False
+        checks_seen.clear()
+        out = json.loads(texting.execute_send(sess_off, {"link": "bottle"}))
+        assert out["ok"] is False and out["error"] == "not_opted_in", out
+        assert len(twilio_posts) == 1, twilio_posts  # unchanged
+        assert checks_seen == [], checks_seen
+
+        # (c) no setup verdict at all: fail closed.
+        sess_none = b.new_session()
+        assert sess_none.caller_optin is None
+        out = json.loads(texting.execute_send(sess_none, {"link": "bottle"}))
+        assert out["ok"] is False and out["error"] == "no_setup_verdict", out
+        assert len(twilio_posts) == 1, twilio_posts
+        assert checks_seen == [], checks_seen
+    finally:
+        urllib.request.urlopen = real_urlopen
+        texting.check_optin = real_check_optin
+    print("8. single-verdict send path: pinned recipient, setup verdict "
+          "gates, no second check OK")
 
     print("ALL TEXTING TESTS PASSED")
 

@@ -415,8 +415,9 @@ class JessieBrain:
                 "using IS on your text opt-in list, under the name "
                 + name
                 + ". If they ask for one of the approved links by "
-                "text, use the send_link_text tool — it checks the "
-                "list again in code before anything is sent."
+                "text, use the send_link_text tool — it texts this "
+                "number under this verdict. There is no second "
+                "check, and it cannot text any other number."
             )
         return (
             "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
