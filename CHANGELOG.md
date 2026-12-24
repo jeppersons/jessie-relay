@@ -1,0 +1,295 @@
+# Changelog — Jessie Relay (the Jessie phone twin)
+
+Jessie Relay is a voice AI agent on a real phone line (+1 385-381-6262, Twilio):
+callers ask about the Mount Olympus Project's research notebooks and the Utah
+Legislature, hear answers grounded in primary sources, can request links by
+text (only if they have opted in), and can leave messages for Steve Jepperson.
+
+The twin's instructions live in `TWIN_BRAIN.md`, and every release stamps a new
+instruction version into that file — the twin will tell any caller her version
+number when asked, which is how we verify a deploy actually took. This log is
+organized by those brain versions, newest first. Dates are Mountain Time.
+
+---
+
+## Brain 2026-12-24.9 — Comprehension, not strictness
+**December 24, 2026 · commit `520c0cb8`**
+
+- New brain passage, HEARING WHAT THEY MEAN: before answering, the twin resolves
+  every request to its proper name — using by-ear name rules, acronym
+  equivalences, and the conversation's context — and names the resolution
+  inside her answer ("MIDA, the development authority —") instead of silently
+  answering about the wrong thing.
+- The after-call breakdown judge became a two-step process: first restate what
+  the caller was actually asking for, with names resolved; then judge, by
+  meaning, whether that request was answered.
+- Validation: the red-team battery went 6 of 6 detectable failures caught, and
+  the 110-simulation campaign rose to 48 of 48 detected breakdowns (from 32 of
+  48 under .7), with zero false reports filed and all 18 test messages still
+  captured.
+- First live proof came 23 minutes after Steve deployed it: the twin filed her
+  first real field report on a live call — and correctly assigned the breakdown
+  to the caller, who hung up without dictating his message.
+
+## Brain 2026-12-24.8 — A shared acronym table and a wider net
+**December 24, 2026 · commit `cbec5411`**
+
+- New module `acronyms.py`: one shared lookup table for Utah government —
+  bill instruments (H.B., S.B., S.C.R., and their spoken and spelled-out
+  forms), agencies and programs (MIDA, UIPA, USBE, DABS, and more, each with
+  its spoken variants — the authority callers ask for as "MITA" is MIDA),
+  committees, and terms mined from the legislator roster.
+- The same table now normalizes what callers say inside notebook search, and
+  feeds the breakdown judge's reference material.
+- The after-call sweep's net widened: quiet failures — a caller re-asking the
+  same thing in different words, stalling on a garbled name, referring back to
+  something never answered — are now routed to the judge instead of passing
+  silently. Routing alone never files a report.
+- A deterministic tripwire: if a caller asks about one bill instrument and the
+  twin answers about a different instrument with the same number (S.C.R. 3 vs.
+  S.B. 3), a field report is filed automatically.
+
+## Brain 2026-12-24.7 — Field reports: the twin reports her own failures
+**December 24, 2026 · commit `281d2461`**
+
+- New feature: after each call, the twin reviews the transcript for breakdowns
+  — caller flag phrases ("that's not what I asked"), repetition loops,
+  escalations, stalls — with one model arbitration pass for ambiguous calls.
+- When a call broke down, she files a short field report to Steve containing
+  only the essence: what the caller wanted, where it broke, and what she did.
+  No transcript is stored, and at most one report is filed per call.
+- New brain section FIELD REPORTS teaches her to recover in the call first;
+  the report is what happens when recovery fails.
+- Shipped with a dedicated test suite (38 checks) covering the detector's
+  signals, its arbitration pass, and its refusal to file on healthy calls.
+
+## Brain 2026-12-24.6 — Asides and feedback count as messages
+**December 24, 2026 · commit `6ea3716b`**
+
+- A shakeout of the message system found capture was language-gated by design:
+  a caller had to use trigger phrases ("leave a message," "tell Steve") or
+  nothing was saved — so a bare aside meant for Steve was lost.
+- One new rule in TAKING MESSAGES: feedback and asides meant for Steve count
+  as messages. The twin now offers — "Want me to pass that to Steve?" — and
+  then takes the message the usual way, with read-back and confirmation.
+- In simulation, bare-aside capture went from 0 of 5 to 3 of 5.
+
+## Brain 2026-12-24.5 — Profiles are reference, not script
+**December 24, 2026 · commit `bbf9836e`**
+
+- Steve's live test calls found the twin reciting the four people-profiles
+  (Ada, Karellen, Mark Twain, Plato) like canned scripts.
+- New rule: the About blocks are reference notes, never scripts — answers
+  about the people of Mount Olympus must be spontaneous, fitted to the
+  question actually asked, and never the same words twice. What changes is
+  the telling, never the record.
+- Steve deployed it and test-called the same hour: "that worked with bells on."
+
+## Brain 2026-12-24.4 — One opt-in verdict per call, and names by ear
+**December 24, 2026 · commit `ce9bc406`**
+
+- Consent, hardened: whether a caller may receive texted links is now decided
+  once, in code, at call setup, against the actual calling number — and that
+  verdict governs the whole call. The texting tool no longer accepts a
+  recipient from the model at all; the send target is pinned to the
+  setup-checked number. If there is no verdict, the send refuses (fail
+  closed). This removed a failure mode where the model supplied a number and
+  a second check disagreed with the first.
+- Names by ear: speech-to-text garbles "Karellen" constantly (Carolyn,
+  Corellin, Karolyn…). The brain now lists the attested mis-hearings and
+  descriptive references ("the overlord," "the alien") and routes them all to
+  Karellen, so the twin answers the person meant, not the word transcribed.
+- This release also carried the relay's Anthropic API key rotation (new key
+  set as a Fly secret by Steve; verified live on the deploy test call).
+
+## Brain 2026-12-24.3 — The pantheon, up front
+**December 24, 2026 · commits `cbb41142`, `69e49964`**
+
+- The four About blocks moved into a front section, THE PEOPLE OF MOUNT
+  OLYMPUS — THE PANTHEON, with routing rules: questions about the people are
+  answered from the blocks, not from tools, and each block carries its
+  person's avatar of record.
+- Companion fix (`69e49964`): the model's answer-length cap rose from 400 to
+  700 tokens so long spoken answers — the full pantheon, for instance — no
+  longer truncate mid-sentence.
+
+## Brain 2026-12-24.2 — Audience & context
+**December 24, 2026 · commit `47834c24`**
+
+- The twin learned who she serves: primarily the roughly 95 Utah legislative
+  interns (a complete answer gives bill number, title, sponsor, status, the
+  notebook behind it, and a link), legislators and staff bottom-line-first,
+  and citizens in plain language.
+- A standard answer shape — bottom line, citation, meaning, next step — and a
+  dated Capitol briefing block (session convenes January 19, 2027; the live
+  deadlines of the season).
+- Register rule: she informs, she never lobbies. The only position she states
+  as Steve's is the one he has claimed.
+
+## Brain 2026-12-24.1 — The pantheon arrives
+**December 24, 2026 · commit `30dd752b`**
+
+- Four new instruction inserts teach the twin the people of Mount Olympus —
+  Ada (the math tutor), Karellen, Mark Twain, and Plato — who each is, and
+  what a caller gets from each one's links.
+
+## Twin v2.1 (brain 2026-12-23.2) — Bill references, pinned
+**December 23, 2026 · commit `91f1aa61`**
+
+- The day's big find: notebook search mishandled exactly how legislators
+  talk — one-letter instrument prefixes and acronyms. Asking for "S.B. 3" in
+  its dotted, spelled-out, or letter-by-letter spoken forms could land on the
+  wrong bill or none.
+- Search now normalizes and pins bill references to the roster entry, and the
+  brain answers by-number questions from that entry. Baseline: 9 of 12 test
+  cases failed; after the fix, all pass.
+
+## Twin v2 — The full roster shelf
+**December 23, 2026 · commit `c7d56f09`**
+
+- The complete Utah legislative roster — 232 numbered items (138 House bills,
+  82 Senate bills, 12 resolutions), December 23 snapshot — loaded as its own
+  knowledge shelf, so the twin can answer "what is H.B. 146?" from the record.
+
+## Brain 2026-12-23.1 — Every notebook gets a textable page
+**December 23, 2026 · commits `e0896202`, `c09fb38c`**
+
+- Seven notebook landing pages added to the textable link library (16 → 23
+  links), so a caller asking about any Mount Olympus notebook can be texted
+  its page — if they have opted in.
+- The Legislative Briefing Dashboard (karellen.mtolympusproject.org) added as
+  a textable link the same day.
+
+## Brain 2026-12-22.1 — Clean goodbyes and a search ladder
+**December 22, 2026 · commit `9f8b1eff`**
+
+- A farewell gate: merged and trailing goodbyes are recognized, the twin's
+  sign-off is trimmed to its last sentence, and she tells the caller plainly
+  they can hang up now — ending calls cleanly instead of talking past them.
+- Notebook search gained a retry ladder in code, so a weak first search is
+  retried with better terms before she answers.
+
+## Prebuilt knowledge index
+**December 22, 2026 · commits `d41ed41c`, `d03400e0`**
+
+- The knowledge base now ships as a prebuilt index file that the twin opens
+  read-only at startup, instead of building the index on every boot — faster,
+  more reliable deploys.
+
+## Knowledge base rebuilt and brought current
+**December 22, 2026 · commits `2496ba04` and the seven superseded-summary removals, inventory `f9592a18`**
+
+- A full rebuild of the twin's library: 414 documents across 9 shelves, with
+  the December 22 editions of the Legislative Bridge summaries replacing the
+  older ones (superseded summaries removed one by one so no stale edition
+  survives).
+
+## Brain 2026-12-20.2 — Texts get a door in
+**December 20, 2026 · commit `c6d80d86`**
+
+- Inbound SMS: a text to the twin's number is filed to the message store for
+  Steve, with no auto-reply — texts are messages, not conversations.
+- New ENDING THE CALL brain section, alongside the end-of-call sweep fixes.
+
+## Twin upgrade — 15 textables and the Twain shelf
+**December 20, 2026 · commit `c16f546d`**
+
+- The textable library grew to 15 links (Mark Twain, the teaser, the
+  presentation, Ada, the Karellen set, Episode 20, and more).
+- A Mark Twain shelf joined the library: 70 of 71 original works, about
+  4.07 million words — the twin can now answer about Twain from Twain.
+
+## Brains 2026-12-11.1 / 2026-12-11.2 — Nuclear and Space Futures shelves
+**December 11, 2026 · commits `acaf27f3`, `39bbb36a`**
+
+- Nuclear shelf: 44 original documents plus its bridge summary.
+- Space Futures shelf: 23 original documents plus its bridge summary.
+
+## The December 10 shelf build-out
+**December 10–11, 2026 · commits `95ac8988`, `e23f6ccd`, `599d8960`, `339756ab`, `31c4a2f9`, `feb08947`, `49085075`**
+
+- A notebook registry with a Bridge router: the twin searches across
+  topic shelves and cites which notebook an answer came from.
+- Shelves loaded in a two-day push: AI in Utah Education (72 originals),
+  Utah Land Use (58), Utah Homelessness (21), Utah Tax Policy (45) — each
+  with a bridge summary and subject routing, so callers are routed by topic
+  without having to name a notebook.
+- Register set by Steve: a self-confident professional; laughter earned, not
+  filler. Sign-off detection generalized beyond the word "goodbye."
+
+## Notebook knowledge tool, Phase 1
+**December 9, 2026 · commit `794334c5`**
+
+- The twin's first real research tool: a notebook query over the Bridge seed
+  corpus, a filter that strips Markdown into speakable text before answers
+  are read aloud, and a brief store keyed to each call.
+
+## Twilio Agent Connect becomes the production entrypoint
+**December 8–9, 2026 · commits `cc8d69d8`, `f612528f`, `bd231f0c`, `9004da92`, `1a54ee9b`**
+
+- The relay moved from the spike adapter to Twilio Agent Connect as the live
+  entrypoint serving calls, with its own test suite; the older app remains
+  legacy, outside the deployed image.
+- Caller recall arrived: a returning caller who has opted in can be reminded
+  of the messages they left — the consent verdict comes from the same code
+  check that governs texting.
+- A hang-up fix in the brain and app layers shipped in the same batch.
+
+## Hackathon prep — consent in code, and a license
+**December 8, 2026 · commit `2109c315`**
+
+- MIT LICENSE added; OPTINS.md documents the consent system.
+- The opt-in gate was hardened in code: texting eligibility is checked both
+  at call setup and again at send time. (Brain .4 later replaced the double
+  check with a single authoritative verdict.)
+- A site-knowledge tool lets the twin search the project site itself.
+
+## The 2026-12-05 series — texting, links, and a host's manner
+**December 5–6, 2026 · commits `b11f9638` (.1), `0b0f887e` (.2), `0986e752`, `b406cf75` (.3), `7f0c1cbd` (.4), `2db8350a` (.5), `388fb509` (.6), `0b6426a5` (.7), `e88fc2ab`**
+
+- .1: the instruction version stamp itself — the twin can state her version,
+  making every later deploy verifiable by a phone call.
+- .2: texting is born, consent-first — an opt-in list (seed plus live store),
+  a code-checked send tool, and /optins endpoints. .3–.4 grew the sendable
+  library to six links (website, briefing, series, the debates, the Jensen
+  Huang/NVIDIA Third Chair page).
+- A Dockerfile fix in the same run: the image had shipped without texting.py
+  and crashed a deploy — the module list is explicit ever since.
+- .5: a host-style soul — introduce, explain, check the landing, invite in;
+  personable, never flippant. .6 was a stamp-only bump. .7 fixed calendar
+  dates (server-worded event sentences plus a "today" anchor) and added
+  Twilio error-frame logging.
+
+## Foundations — mailbox, outbound calls, and a voice
+**December 1–2, 2026 · commits `26cc881d`, `ed6d7727`, `4d7493f9`, `78b4a603`, `0d7912c8`, `3a705464`, `3b072ee6`, `5e952f61`, `fb480e6e`, `d24108aa`, `f4fbbdc3`, `2cc12fd4`**
+
+- The phone-message mailbox: a save-message tool, a durable store on the Fly
+  volume, and a token-protected read endpoint — the channel through which
+  callers reach Steve. A mechanical end-of-call sweep followed, so saving a
+  message no longer depends on the model remembering to invoke the tool.
+- Outbound calling: the relay can call Steve back (/call-me) and carry the
+  conversation on the outbound voice path.
+- The prompt was restructured into standing files — TWIN_SOUL.md (who she is)
+  and TWIN_BRAIN.md (how she works) — composed by the brain at startup; an
+  SMS opt-in conformance block set the consent rules (email-only consent,
+  STOP means out) before the code gate existed.
+- Read-only Google tools (calendar and Gmail) joined the phone brain.
+- Voice: an ElevenLabs custom voice was tried, broke inbound calls, and was
+  rolled back to Amazon Polly "Danielle" within the hour — the log keeps the
+  whole experiment.
+
+## The LOOKBOOK episode
+**December 1–9, 2026 · added `a3690134` and appendices; removed `e810bbe6`**
+
+- For a week the repo also carried LOOKBOOK.md, the visual Jessie's wardrobe
+  canon, through several appendices. On December 9 it was removed: the twin
+  is a voice-only agent, and the lookbook was not repo material. Recorded
+  here because the commits are.
+
+## Initial commit — a phone line with a brain
+**November 30, 2026 · commits `789489d1` through `c63b2f51`**
+
+- The relay is born: app and brain, a Dockerfile and Fly configuration
+  (region dfw), a test client, a README, and a GitHub Actions image build.
+- First voice set the same day: Amazon Polly Danielle-Neural over
+  ConversationRelay.
