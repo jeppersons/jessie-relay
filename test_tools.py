@@ -436,6 +436,130 @@ check(
     ),
 )
 
+# 10. Committee meeting lookup (Dec 25, 2026, brain 2026-12-25.2):
+# the dashboard feed's hearings list, read at call time. ONLY
+# what the feed contains comes back — committee filter, date
+# order, agenda_posted carried through, the honest empty result,
+# and an unreachable feed reported as its own result. The fetch
+# is stubbed throughout (no network).
+FEED = {
+    "hearings": [
+        {
+            "date": "2027-01-21",
+            "display": "Thursday, January 21, 2027 at 9:00 AM",
+            "committee": "Senate Education Committee",
+            "item": "S.B. 64 - discussion",
+            "room": "210 Senate Building",
+            "link": "",
+            "agenda_posted": True,
+        },
+        {
+            "date": "2027-01-20",
+            "display": "Tuesday, January 20, 2027 at 8:00 AM",
+            "committee": "House Education Committee",
+            "item": "No agenda posted yet",
+            "room": "445 State Capitol",
+            "link": "https://le.utah.gov/committee/meeting-house-education",
+            "agenda_posted": False,
+        },
+    ]
+}
+
+
+def fake_fetcher(url):
+    assert url == google_tools.MEETINGS_FEED_URL
+    return json.dumps(FEED)
+
+
+all_m = google_tools.lookup_committee_meetings("", fetcher=fake_fetcher)
+check(
+    "feed meetings returned, in date order",
+    all_m.get("ok") is True
+    and [m["committee"] for m in all_m["meetings"]]
+    == ["House Education Committee", "Senate Education Committee"],
+)
+check(
+    "agenda_posted flags carried through verbatim",
+    [m["agenda_posted"] for m in all_m["meetings"]] == [False, True],
+)
+check(
+    "the record's own link carried through; empty link stays empty",
+    all_m["meetings"][0]["link"].endswith("meeting-house-education")
+    and all_m["meetings"][1]["link"] == "",
+)
+filtered = google_tools.lookup_committee_meetings(
+    "House Education", fetcher=fake_fetcher
+)
+check(
+    "committee filter narrows to the named committee",
+    filtered.get("ok") is True
+    and len(filtered["meetings"]) == 1
+    and filtered["meetings"][0]["committee"] == "House Education Committee",
+)
+both = google_tools.lookup_committee_meetings(
+    "education", fetcher=fake_fetcher
+)
+check(
+    "a partial name matches both education committees",
+    both.get("ok") is True and len(both["meetings"]) == 2,
+)
+nomatch = google_tools.lookup_committee_meetings(
+    "Judiciary", fetcher=fake_fetcher
+)
+check(
+    "an unlisted committee is the honest empty result",
+    nomatch.get("ok") is False
+    and nomatch.get("error") == "no_meetings_listed",
+)
+empty = google_tools.lookup_committee_meetings(
+    "", fetcher=lambda url: json.dumps({"hearings": []})
+)
+check(
+    "an empty feed is the honest empty result",
+    empty.get("ok") is False and empty.get("error") == "no_meetings_listed",
+)
+nokey = google_tools.lookup_committee_meetings(
+    "", fetcher=lambda url: json.dumps({"docket": {}})
+)
+check(
+    "a feed without a hearings key reads as empty, not a crash",
+    nokey.get("ok") is False and nokey.get("error") == "no_meetings_listed",
+)
+
+
+def dead_fetcher(url):
+    raise OSError("no feed")
+
+
+unreach = google_tools.lookup_committee_meetings("", fetcher=dead_fetcher)
+check(
+    "an unreachable feed is its own honest result",
+    unreach.get("ok") is False
+    and unreach.get("error") == "feed_unreachable",
+)
+check(
+    "lookup_committee_meetings is a defined tool",
+    any(
+        t["name"] == "lookup_committee_meetings"
+        for t in google_tools.TOOL_DEFINITIONS
+    ),
+)
+real_feed_fetch = google_tools._fetch_feed_text
+google_tools._fetch_feed_text = fake_fetcher
+try:
+    wired_m = json.loads(
+        google_tools.execute_tool(
+            "lookup_committee_meetings", {"committee": "House Education"}
+        )
+    )
+finally:
+    google_tools._fetch_feed_text = real_feed_fetch
+check(
+    "execute_tool dispatches the meeting lookup",
+    wired_m.get("ok") is True
+    and wired_m["meetings"][0]["committee"] == "House Education Committee",
+)
+
 print()
 if failures:
     print("TEST FAILED:", len(failures), "check(s):", failures)

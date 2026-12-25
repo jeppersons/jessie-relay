@@ -476,19 +476,26 @@ class JessieBrain:
                 "using IS on your text opt-in list, under the name "
                 + name
                 + ". If they ask for one of the approved links by "
-                "text, use the send_link_text tool — it texts this "
-                "number under this verdict. There is no second "
-                "check, and it cannot text any other number."
+                "text, use the send_link_text tool; for a bill's "
+                "Legislature links use text_bill_links, and for a "
+                "committee meeting's link use text_meeting_link — "
+                "each texts this number under this verdict. There "
+                "is no second check, and they cannot text any "
+                "other number."
             )
         return (
             "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
             "CONNECTED: the number the person on this call is using "
             "is NOT on your text opt-in list. You cannot text them "
             "anything, and no tool call will change that. If they "
-            "ask for a link by text, do not promise one: explain "
-            "the one email opt-in (email jessie@muse.ai with "
-            "their mobile number in the body) and offer to take a "
-            "message for Steve instead."
+            "ask for a link, do not promise a text: run the "
+            "not-opted-in link flow — say plainly that links go "
+            "out by text and texting needs an opt-in first, give "
+            "the opt-in page address aloud "
+            "(mtolympusproject.org/sms-opt-in/), spoken only, and "
+            "if they still want the link on this call, read the "
+            "verified link aloud. Offer to take a message for "
+            "Steve."
         )
 
     def _system_prompt(self, session):
@@ -615,6 +622,17 @@ class JessieBrain:
             return phonemsg.execute_recall(session, tool_input)
         if name == "send_link_text":
             return texting.execute_send(session, tool_input)
+        if name == "text_bill_links":
+            # Texting module, like send_link_text: the send needs
+            # the session (pinned recipient, setup verdict, call
+            # sid for the ledger). The verified URLs are built
+            # inside texting by tools.lookup_bill_links.
+            return texting.execute_bill_send(session, tool_input)
+        if name == "text_meeting_link":
+            # Texting module, same reason; the meeting record's
+            # own link is re-read from the dashboard feed inside
+            # texting by tools.lookup_committee_meetings.
+            return texting.execute_meeting_send(session, tool_input)
         if name == "notebook_query":
             # The notebook module is self-contained (its corpus is
             # local files, no credentials), so — like the site tool

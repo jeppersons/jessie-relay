@@ -107,10 +107,31 @@ And send_link_text is now idempotent within a call session: the
 same link already sent on the same call returns already_sent
 instead of texting a second copy (Round 3's repeat-execution
 defect). The consent gate is unchanged.
+
+Dec 25, 2026 (brain 2026-12-25.2): the lookup→send pipe. Steve's
+live test of .1 asked for the H.B. 102 link, opted in, and got
+the address read aloud, then the front-door and Meet Jessie
+table links — everything except the bill page. The diagnosis:
+lookup_bill_links (tools.py) could construct and verify a bill's
+links, but send_link_text only sends LINKS-table keys, so a
+verified bill URL had NO path to a caller's phone. Two companion
+senders close the pipe here, under the same rules as
+send_link_text — recipient pinned to the session's setup
+verdict, the verdict the only gate, the session ledger against
+repeats, every decision audited:
+- text_bill_links / send_bill_links: rebuilds the bill's links
+  through tools.lookup_bill_links (constructed + live-verified
+  in code, in this call) and texts only the ones that verify.
+  The model supplies a designator, never a URL.
+- text_meeting_link / send_meeting_link: re-reads the dashboard
+  feed through tools.lookup_committee_meetings and texts a
+  meeting record's OWN link — again, the URL comes from code
+  (Steve's published feed), never from the model.
 """
 
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -118,6 +139,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import outbound
+import tools
 
 DENVER = ZoneInfo("America/Denver")
 
@@ -886,7 +908,99 @@ TOOL_DEFINITIONS = [
             },
             "required": ["link"],
         },
-    }
+    },
+    {
+        "name": "text_bill_links",
+        "description": (
+            "Text the Utah Legislature links for ONE specific bill "
+            "- its status page and its introduced text - to the "
+            "person on this call. The links are built from the bill "
+            "number and CHECKED LIVE in code before anything is "
+            "sent; only links that answer are texted, and a bill "
+            "with no live page sends nothing. The recipient is "
+            "pinned in code to the number they are on - you cannot "
+            "choose or change it - and the send runs under the "
+            "opt-in verdict settled when this call connected, with "
+            "no second check. Use this whenever a caller on the "
+            "opt-in list asks for a bill's link by text ('text it "
+            "to me', 'I need the link'): reading a bill address "
+            "aloud is not delivery to a caller who can be texted, "
+            "and no table link substitutes for the bill page. Give "
+            "the bill exactly as resolved - letters then number, "
+            "e.g. 'HB 54', 'SCR 3' - and the session year (default "
+            "2027). The result is the truth: only if it says the "
+            "links were texted may you say so. If it says the "
+            "number is not on the opt-in list, no text went out - "
+            "you may still look the bill up with lookup_bill_links "
+            "and read the verified addresses aloud, exactly as "
+            "returned."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "bill": {
+                    "type": "string",
+                    "description": (
+                        "The bill designator: prefix then number, "
+                        "e.g. 'HB 54', 'S.B. 64', 'SCR 3'. Prefixes: "
+                        "HB, SB, HCR, SCR, HJR, SJR, HR, SR."
+                    ),
+                },
+                "year": {
+                    "type": "integer",
+                    "description": (
+                        "The session year the bill belongs to. "
+                        "Default 2027."
+                    ),
+                },
+            },
+            "required": ["bill"],
+        },
+    },
+    {
+        "name": "text_meeting_link",
+        "description": (
+            "Text a committee meeting's own link - the link "
+            "carried in the meeting's record on the Legislative "
+            "Briefing Dashboard's morning feed - to the person on "
+            "this call. The feed is re-read in code at send time "
+            "and the record's own link is what goes out; you "
+            "cannot supply or change a link, and the recipient is "
+            "pinned in code to the number they are on, under the "
+            "opt-in verdict settled when this call connected. Use "
+            "when a caller on the opt-in list asks for a meeting's "
+            "link by text. Pass the committee name the caller "
+            "named (empty for the next upcoming meeting) and the "
+            "meeting's date (YYYY-MM-DD) when they named one. If "
+            "the feed lists no meetings, or the meeting's record "
+            "carries no link, no text goes out - the result says "
+            "so, and you give the committee, date, time, and room "
+            "aloud from the feed instead. The result is the truth: "
+            "only if it says the link was texted may you say so."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "committee": {
+                    "type": "string",
+                    "description": (
+                        "The committee the caller named, e.g. "
+                        "'House Education'. Empty for the next "
+                        "upcoming meeting in the feed."
+                    ),
+                },
+                "date": {
+                    "type": "string",
+                    "description": (
+                        "The meeting date the caller named, as "
+                        "YYYY-MM-DD. Empty to take the next "
+                        "matching meeting in the feed."
+                    ),
+                },
+            },
+            "required": [],
+        },
+    },
 ]
 
 
@@ -968,6 +1082,553 @@ def execute_send(session, tool_input):
             "sent. Do not promise one. Explain the one email opt-in "
             "(email jessie@muse.ai with their mobile number in the "
             "body) and offer to take a message for Steve instead."
+        )
+    else:
+        result["note"] = (
+            "The text could not be sent. Apologize, say the text "
+            "line is having trouble right now, and offer to take a "
+            "message for Steve. Do not promise a text."
+        )
+    return json.dumps(result)
+
+
+# ---------------------------------------------------------------------------
+# Built-body senders (Dec 25, 2026, brain 2026-12-25.2): the
+# lookup→send pipe.
+#
+# .1's lookup tools (tools.lookup_bill_links,
+# tools.lookup_committee_meetings) construct/verify addresses in
+# code and hand them to the brain as data — but send_link_text
+# only sends LINKS-table keys, so a verified bill URL had NO
+# path to a caller's phone. Steve's Dec 25 test call proved it:
+# asked for H.B. 102, opted in, he got the address read aloud
+# and then table links substituted for the bill page.
+#
+# The two senders below close the pipe under send_link_text's
+# exact rules: the recipient is pinned to the session's setup
+# verdict (the model supplies a designator or a committee name,
+# NEVER a URL and never a number), the setup verdict is the only
+# gate, the session send ledger stops repeats, and every
+# decision lands in the same audit logs. The URLs sent are
+# produced by the lookup code in THIS call — constructed and
+# live-verified (bills) or carried in Steve's own published
+# feed (meetings) — never model-supplied text.
+# ---------------------------------------------------------------------------
+
+
+def _tagged_url(url, content):
+    """Append the twin's UTM attribution (the .1 scheme) to a
+    dynamically built URL — '?' or '&' as the URL requires."""
+    sep = "&" if "?" in url else "?"
+    return (
+        f"{url}{sep}utm_source=twin&utm_medium=text"
+        f"&utm_campaign=twin_texts&utm_content={content}"
+    )
+
+
+def _post_twilio(to, body_text, opener=None):
+    """One Twilio Messages POST — the send_link_text pattern,
+    shared by the built-body senders. Returns {"ok": True,
+    "sid": ...} or an error dict; never raises."""
+    sid = os.environ.get("TWILIO_ACCOUNT_SID", "")
+    token = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    form = urllib.parse.urlencode(
+        {"From": outbound.from_number(), "To": to, "Body": body_text}
+    ).encode()
+    req = urllib.request.Request(
+        f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
+        data=form,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Authorization": "Basic "
+            + __import__("base64").b64encode(f"{sid}:{token}".encode()).decode(),
+        },
+        method="POST",
+    )
+    open_fn = opener or urllib.request.urlopen
+    try:
+        with open_fn(req, timeout=30) as resp:
+            payload = json.loads(resp.read().decode())
+        return {"ok": True, "sid": payload.get("sid", "")}
+    except urllib.error.HTTPError as exc:
+        return {"ok": False, "error": "twilio_error", "status": exc.code}
+    except Exception as exc:  # noqa: BLE001 - a send attempt must never crash a call
+        return {"ok": False, "error": f"send_failed:{exc}"}
+
+
+def _gate_verdict(to_number, verdict, context):
+    """The opt-in gate for the built-body senders, mirroring
+    send_link_text: when `verdict` (the session's setup verdict)
+    is given it governs and no fresh membership check runs;
+    without one, the number is checked fresh through check_optin.
+    Returns (to, refusal) — refusal is None when the send may
+    proceed, else the result dict to return (already logged)."""
+    to = canonical(to_number)
+    if not to:
+        result = {"ok": False, "error": "no_number"}
+        _log_outcome({"to": to_number, **result})
+        return to, result
+    if verdict is not None:
+        if canonical(verdict.get("number", "")) != to or not verdict.get("opted_in"):
+            result = {"ok": False, "error": "not_opted_in", "to": to}
+            _log_check(
+                {**verdict, "context": context, "verdict_source": "session-setup"}
+            )
+            _log_outcome({**result, "verdict_source": "session-setup"})
+            return to, result
+        _log_check(
+            {**verdict, "context": context, "verdict_source": "session-setup"}
+        )
+        print(
+            "opt-in verdict (session-setup): "
+            + to
+            + " -> ON list"
+            + (f" ({verdict.get('name')})" if verdict.get("name") else "")
+            + "; send proceeding under the setup verdict",
+            flush=True,
+        )
+        return to, None
+    if not check_optin(to, context=context)["opted_in"]:
+        result = {"ok": False, "error": "not_opted_in", "to": to}
+        _log_outcome(result)
+        return to, result
+    return to, None
+
+
+def _bill_display_label(prefix, number):
+    """'HB', 102 -> 'H.B. 102' — the dotted form the project
+    uses in print and speech."""
+    return ".".join(prefix) + f". {number}"
+
+
+_BILL_KIND_LABELS = {
+    "status page": "status page",
+    "introduced text (PDF)": "bill text",
+}
+
+
+def _bill_text_body(found):
+    """The text body for a verified bill lookup, in house style:
+    names the bill, carries ONLY the verified links (each with
+    the twin's UTM attribution), and ends with the STOP line."""
+    prefix, number = tools._parse_bill_designator(found["bill"])
+    label = _bill_display_label(prefix, number)
+    content = f"bill_{prefix.lower()}{number:04d}"
+    parts = []
+    for link in found["links"]:
+        kind = _BILL_KIND_LABELS.get(link["kind"], link["kind"])
+        parts.append(f"{kind}: {_tagged_url(link['url'], content)}")
+    return (
+        f"From Jessie, Steve Jepperson's assistant: {label} "
+        f"({found['year']} session) at the Utah Legislature - "
+        + " / ".join(parts)
+        + " Reply STOP to end."
+    )
+
+
+def send_bill_links(to_number, bill, year=2027, opener=None, verdict=None,
+                    session_key=None, checker=None):
+    """Text one bill's VERIFIED Legislature links, if and only
+    if the number has opted in. Returns a result dict; never
+    raises.
+
+    The URLs are produced HERE, in code, in this call:
+    tools.lookup_bill_links constructs them from the designator
+    and live-checks each one, and only the ones that answer are
+    texted. The model supplies a designator, never a URL. Gate,
+    ledger, and audit mirror send_link_text exactly (see
+    _gate_verdict and the .1 ledger above)."""
+    to, refusal = _gate_verdict(to_number, verdict, "send_bill_links")
+    if refusal is not None:
+        refusal.setdefault("bill", bill)
+        return refusal
+    found = tools.lookup_bill_links(bill, year, checker=checker)
+    if not found.get("ok"):
+        result = {
+            "ok": False,
+            "error": found.get("error", "lookup_failed"),
+            "to": to,
+            "bill": found.get("bill") or bill,
+        }
+        if verdict is not None:
+            result["verdict_source"] = "session-setup"
+        _log_outcome(result)
+        return result
+    prefix, number = tools._parse_bill_designator(bill)
+    ledger_key = f"bill:{prefix}{number:04d}:{found['year']}"
+    if _already_sent(session_key, to, ledger_key):
+        result = {
+            "ok": True,
+            "already_sent": True,
+            "to": to,
+            "bill": found["bill"],
+            "link": ledger_key,
+        }
+        if verdict is not None:
+            result["verdict_source"] = "session-setup"
+        _log_outcome(result)
+        return result
+    if not outbound.configured():
+        result = {
+            "ok": False,
+            "error": "texting_not_configured",
+            "to": to,
+            "bill": found["bill"],
+            "link": ledger_key,
+        }
+        if verdict is not None:
+            result["verdict_source"] = "session-setup"
+        _log_outcome(result)
+        return result
+    result = _post_twilio(to, _bill_text_body(found), opener=opener)
+    result.update(
+        {
+            "to": to,
+            "bill": found["bill"],
+            "link": ledger_key,
+            "links": [link["url"] for link in found["links"]],
+        }
+    )
+    if result.get("ok"):
+        _record_sent(session_key, to, ledger_key)
+    if verdict is not None:
+        result["verdict_source"] = "session-setup"
+    _log_outcome(result)
+    return result
+
+
+def execute_bill_send(session, tool_input, opener=None, checker=None):
+    """Tool entry point for text_bill_links: returns a JSON
+    string for the tool_result. Mirrors execute_send — the
+    recipient is PINNED to the session's setup verdict and that
+    verdict is the only gate; the model supplies only the bill.
+    Fail closed, exactly as send_link_text does."""
+    tool_input = tool_input or {}
+    bill = (tool_input.get("bill") or "").strip()
+    year = tool_input.get("year") or 2027
+    verdict = (
+        getattr(session, "caller_optin", None) if session is not None else None
+    )
+    if not verdict:
+        result = {
+            "ok": False,
+            "error": "no_setup_verdict",
+            "bill": bill,
+            "verdict_source": "session-setup",
+        }
+        _log_outcome({"to": "", **result})
+        result["note"] = (
+            "The text could not be sent. Apologize, say the text "
+            "line is having trouble right now, and offer to take a "
+            "message for Steve. Do not promise a text."
+        )
+        return json.dumps(result)
+    if not verdict.get("opted_in"):
+        result = {
+            "ok": False,
+            "error": "not_opted_in",
+            "to": verdict.get("number", ""),
+            "bill": bill,
+            "verdict_source": "session-setup",
+        }
+        _log_check(
+            {**verdict, "context": "text_bill_links", "verdict_source": "session-setup"}
+        )
+        _log_outcome(result)
+        result["note"] = (
+            "That number is NOT on the opt-in list, so no text was "
+            "sent. Do not promise one. Run the not-opted-in link "
+            "flow: say plainly that links go out by text and "
+            "texting needs an opt-in first, give the opt-in page "
+            "address aloud (mtolympusproject.org/sms-opt-in/) - "
+            "spoken only, never texted - and if they still want "
+            "the link on this call, look the bill up with "
+            "lookup_bill_links and read the verified addresses "
+            "aloud, exactly as returned. Offer to take a message "
+            "for Steve."
+        )
+        return json.dumps(result)
+    result = send_bill_links(
+        verdict.get("number", ""),
+        bill,
+        year,
+        verdict=verdict,
+        session_key=getattr(session, "call_sid", None),
+        opener=opener,
+        checker=checker,
+    )
+    if result.get("already_sent"):
+        result["note"] = (
+            "That bill's links were already texted to this caller "
+            "earlier in this call - they are already on their way. "
+            "Do NOT send them again; just confirm they went out "
+            "earlier."
+        )
+    elif result.get("ok"):
+        result["note"] = (
+            "The bill's links were texted to the caller's phone. "
+            "Tell them the links are on their way - do not read "
+            "the addresses aloud as a substitute."
+        )
+    elif result.get("error") == "bill_not_found":
+        result["note"] = (
+            "No live page exists for that bill at the "
+            "Legislature's site, so nothing was texted. Say so "
+            "plainly, do NOT invent or shorten an address, and "
+            "offer to take a message for Steve."
+        )
+    elif result.get("error") == "unparseable_bill":
+        result["note"] = (
+            "That bill reference could not be read as a Utah bill "
+            "number, so nothing was texted. Ask the caller to say "
+            "the bill again - letters then number, like 'House "
+            "Bill 54' - and do not guess at a link."
+        )
+    elif result.get("error") == "not_opted_in":
+        result["note"] = (
+            "That number is NOT on the opt-in list, so no text was "
+            "sent. Do not promise one. Explain the one email "
+            "opt-in (email jessie@muse.ai with their mobile "
+            "number in the body) and offer to take a message for "
+            "Steve instead."
+        )
+    else:
+        result["note"] = (
+            "The text could not be sent. Apologize, say the text "
+            "line is having trouble right now, and offer to take a "
+            "message for Steve. Do not promise a text."
+        )
+    return json.dumps(result)
+
+
+def _meeting_ledger_key(meeting):
+    raw = f"{meeting.get('committee', '')}:{meeting.get('date', '')}"
+    slug = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
+    return f"meeting:{slug}"
+
+
+def _meeting_text_body(meeting):
+    """The text body for a feed meeting record, in house style:
+    the committee, the when and room exactly as the feed writes
+    them, and the record's OWN link with the twin's UTM
+    attribution."""
+    committee = meeting.get("committee") or "A committee meeting"
+    when = meeting.get("display") or meeting.get("date") or ""
+    room = meeting.get("room") or ""
+    content = "meeting_" + (
+        re.sub(r"[^a-z0-9]+", "_", committee.lower()).strip("_")[:40]
+        or "committee"
+    )
+    sentence = committee
+    if when:
+        sentence += f" - {when}"
+    if room:
+        sentence += f" ({room})"
+    return (
+        "From Jessie, Steve Jepperson's assistant: "
+        + sentence
+        + ". Meeting page: "
+        + _tagged_url(meeting["link"], content)
+        + " Reply STOP to end."
+    )
+
+
+def send_meeting_link(to_number, committee="", date="", opener=None,
+                      verdict=None, session_key=None, fetcher=None):
+    """Text one committee meeting's OWN feed link, if and only
+    if the number has opted in. Returns a result dict; never
+    raises.
+
+    The URL comes from Steve's published dashboard feed, read
+    HERE, in code, in this call (tools.lookup_committee_meetings):
+    the record the feed carries for the named committee (on the
+    named date, when one is given; otherwise the next matching
+    meeting). A record with no link sends nothing. Gate, ledger,
+    and audit mirror send_link_text (see _gate_verdict)."""
+    to, refusal = _gate_verdict(to_number, verdict, "send_meeting_link")
+    if refusal is not None:
+        refusal.setdefault("committee", committee)
+        return refusal
+    found = tools.lookup_committee_meetings(committee, fetcher=fetcher)
+    if not found.get("ok"):
+        result = {
+            "ok": False,
+            "error": found.get("error", "lookup_failed"),
+            "to": to,
+            "committee": committee,
+        }
+        if verdict is not None:
+            result["verdict_source"] = "session-setup"
+        _log_outcome(result)
+        return result
+    meetings = found["meetings"]
+    meeting = None
+    if date:
+        meeting = next(
+            (m for m in meetings if m.get("date") == date), None
+        )
+    if meeting is None:
+        meeting = meetings[0]
+    ledger_key = _meeting_ledger_key(meeting)
+    if not meeting.get("link"):
+        result = {
+            "ok": False,
+            "error": "no_link_in_record",
+            "to": to,
+            "meeting": meeting,
+            "link": ledger_key,
+        }
+        if verdict is not None:
+            result["verdict_source"] = "session-setup"
+        _log_outcome(result)
+        return result
+    if _already_sent(session_key, to, ledger_key):
+        result = {
+            "ok": True,
+            "already_sent": True,
+            "to": to,
+            "meeting": meeting,
+            "link": ledger_key,
+        }
+        if verdict is not None:
+            result["verdict_source"] = "session-setup"
+        _log_outcome(result)
+        return result
+    if not outbound.configured():
+        result = {
+            "ok": False,
+            "error": "texting_not_configured",
+            "to": to,
+            "meeting": meeting,
+            "link": ledger_key,
+        }
+        if verdict is not None:
+            result["verdict_source"] = "session-setup"
+        _log_outcome(result)
+        return result
+    result = _post_twilio(to, _meeting_text_body(meeting), opener=opener)
+    result.update({"to": to, "meeting": meeting, "link": ledger_key})
+    if result.get("ok"):
+        _record_sent(session_key, to, ledger_key)
+    if verdict is not None:
+        result["verdict_source"] = "session-setup"
+    _log_outcome(result)
+    return result
+
+
+def execute_meeting_send(session, tool_input, opener=None, fetcher=None):
+    """Tool entry point for text_meeting_link: returns a JSON
+    string for the tool_result. Mirrors execute_send — the
+    recipient is PINNED to the session's setup verdict and that
+    verdict is the only gate; the model supplies only the
+    committee (and optionally the date). Fail closed."""
+    tool_input = tool_input or {}
+    committee = (tool_input.get("committee") or "").strip()
+    date = (tool_input.get("date") or "").strip()
+    verdict = (
+        getattr(session, "caller_optin", None) if session is not None else None
+    )
+    if not verdict:
+        result = {
+            "ok": False,
+            "error": "no_setup_verdict",
+            "committee": committee,
+            "verdict_source": "session-setup",
+        }
+        _log_outcome({"to": "", **result})
+        result["note"] = (
+            "The text could not be sent. Apologize, say the text "
+            "line is having trouble right now, and offer to take a "
+            "message for Steve. Do not promise a text."
+        )
+        return json.dumps(result)
+    if not verdict.get("opted_in"):
+        result = {
+            "ok": False,
+            "error": "not_opted_in",
+            "to": verdict.get("number", ""),
+            "committee": committee,
+            "verdict_source": "session-setup",
+        }
+        _log_check(
+            {**verdict, "context": "text_meeting_link", "verdict_source": "session-setup"}
+        )
+        _log_outcome(result)
+        result["note"] = (
+            "That number is NOT on the opt-in list, so no text was "
+            "sent. Do not promise one. Run the not-opted-in link "
+            "flow: say plainly that links go out by text and "
+            "texting needs an opt-in first, give the opt-in page "
+            "address aloud (mtolympusproject.org/sms-opt-in/) - "
+            "spoken only, never texted - and if they still want "
+            "the meeting on this call, look it up with "
+            "lookup_committee_meetings and give the committee, "
+            "date, time, and room aloud exactly as the feed "
+            "writes them, plus the record's own link verbatim "
+            "when it carries one. Offer to take a message for "
+            "Steve."
+        )
+        return json.dumps(result)
+    result = send_meeting_link(
+        verdict.get("number", ""),
+        committee,
+        date,
+        verdict=verdict,
+        session_key=getattr(session, "call_sid", None),
+        opener=opener,
+        fetcher=fetcher,
+    )
+    if result.get("already_sent"):
+        result["note"] = (
+            "That meeting's link was already texted to this "
+            "caller earlier in this call - it is already on its "
+            "way. Do NOT send it again; just confirm it went out "
+            "earlier."
+        )
+    elif result.get("ok"):
+        result["note"] = (
+            "The meeting's link was texted to the caller's "
+            "phone. Tell them it is on its way."
+        )
+    elif result.get("error") == "no_link_in_record":
+        meeting = result.get("meeting") or {}
+        result["note"] = (
+            "That meeting's record in the feed carries no link, "
+            "so there was nothing to text. Give the caller the "
+            "committee, date, time, and room aloud, exactly as "
+            "the feed writes them"
+            + (
+                f" ({meeting.get('committee', '')}, "
+                f"{meeting.get('display') or meeting.get('date', '')}"
+                + (f", {meeting.get('room')}" if meeting.get("room") else "")
+                + ")"
+                if meeting
+                else ""
+            )
+            + " - and never invent a meeting link."
+        )
+    elif result.get("error") == "no_meetings_listed":
+        result["note"] = (
+            "The dashboard feed lists no committee meetings"
+            + (" for that committee" if committee else "")
+            + " right now - the schedule is not posted yet. Say "
+            "so plainly, do NOT invent a meeting time, place, or "
+            "link, and offer to take a message for Steve."
+        )
+    elif result.get("error") == "feed_unreachable":
+        result["note"] = (
+            "The committee meeting schedule could not be reached "
+            "just now, so no text was sent. Say so plainly, do "
+            "NOT state any meeting time, place, or link from "
+            "memory, and offer to take a message for Steve."
+        )
+    elif result.get("error") == "not_opted_in":
+        result["note"] = (
+            "That number is NOT on the opt-in list, so no text "
+            "was sent. Do not promise one. Explain the one email "
+            "opt-in (email jessie@muse.ai with their mobile "
+            "number in the body) and offer to take a message for "
+            "Steve instead."
         )
     else:
         result["note"] = (

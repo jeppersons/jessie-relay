@@ -44,6 +44,20 @@ improvising an address, the exact failure the Round 3 gate test
 caught on the spoken surface. Like the site tool, it reads public
 pages and is NOT gated on the Google env. See the bill-lookup
 section at the end of this module.
+
+Fifth tool (Dec 25, 2026, brain 2026-12-25.2):
+lookup_committee_meetings — the standing-committee schedule from
+the Legislative Briefing Dashboard's morning feed (its data.json
+`hearings` list, the same meetings the daily docket check reads).
+Same honesty family as the bill lookup: the tool returns ONLY
+what the feed contains — committee, date, time, room, and a
+meeting record's own link when the feed carries one — and never
+constructs a meeting or streaming address. While the feed lists
+nothing it returns a plain no-meetings result and the brain says
+the schedule is not posted yet. (Brain .2 also gave the bill
+lookup a send pipe — text_bill_links, in texting.py — after
+Steve's Dec 25 test call showed the lookup's verified addresses
+had no way to reach a caller by text.)
 """
 
 import base64
@@ -172,9 +186,12 @@ TOOL_DEFINITIONS = [
             "or text. Give the bill exactly as resolved — letters "
             "then number, e.g. 'HB 54', 'SB 64', 'SCR 3' — and the "
             "session year (default 2027). Pass along ONLY the exact "
-            "addresses this tool returns, and only to a caller who "
-            "has opted in to texts; spoken, read them exactly as "
-            "returned. NEVER recite a le.utah.gov address from "
+            "addresses this tool returns, read aloud exactly as "
+            "returned. To TEXT a bill's links to a caller on the "
+            "opt-in list, use text_bill_links instead — it rebuilds "
+            "and re-verifies the addresses in code and sends them "
+            "itself; never copy an address out of this result into "
+            "a text. NEVER recite a le.utah.gov address from "
             "memory. If the tool finds no live page, say so plainly "
             "and offer to take a message for Steve."
         ),
@@ -198,6 +215,42 @@ TOOL_DEFINITIONS = [
                 },
             },
             "required": ["bill"],
+        },
+    },
+    {
+        "name": "lookup_committee_meetings",
+        "description": (
+            "Look up Utah legislative committee meetings from the "
+            "Legislative Briefing Dashboard's morning feed — the "
+            "schedule the project publishes each day. Returns ONLY "
+            "what the feed lists: the committee, the date and time, "
+            "the room, what is on the agenda when one is posted, "
+            "and the meeting's own link when the feed's record "
+            "carries one. Use when a caller asks when a committee "
+            "meets, what meetings are coming up, or for a meeting's "
+            "link. Pass the committee name when the caller names "
+            "one; leave it empty for the upcoming schedule. NEVER "
+            "state a meeting time, place, agenda item, or link "
+            "this tool did not return — if it lists no meetings, "
+            "say the schedule is not posted yet and offer to take "
+            "a message for Steve. To TEXT a meeting's link to a "
+            "caller on the opt-in list, use text_meeting_link — it "
+            "re-reads the feed in code and sends the record's own "
+            "link itself."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "committee": {
+                    "type": "string",
+                    "description": (
+                        "The committee the caller named, e.g. "
+                        "'House Education' or 'Senate Judiciary'. "
+                        "Empty for the upcoming schedule as a whole."
+                    ),
+                },
+            },
+            "required": [],
         },
     },
 ]
@@ -231,6 +284,14 @@ def execute_tool(name, tool_input):
             return json.dumps(
                 lookup_bill_links(bill, tool_input.get("year") or 2027)
             )
+        except Exception as exc:  # noqa: BLE001 - tools must never crash a call
+            return json.dumps({"ok": False, "error": f"tool_failed:{exc}"})
+    # The committee-meeting lookup reads only the project's OWN
+    # published feed, so it too runs BEFORE the Google gate.
+    if name == "lookup_committee_meetings":
+        try:
+            committee = str(tool_input.get("committee") or "").strip()
+            return json.dumps(lookup_committee_meetings(committee))
         except Exception as exc:  # noqa: BLE001 - tools must never crash a call
             return json.dumps({"ok": False, "error": f"tool_failed:{exc}"})
     if not tools_enabled():
@@ -740,5 +801,157 @@ def lookup_bill_links(designator, year=2027, checker=None):
             "These links were built from the bill number and checked "
             "live just now. Pass along ONLY these exact addresses — "
             "never a le.utah.gov address from memory."
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Committee meeting lookup (Dec 25, 2026, brain 2026-12-25.2).
+#
+# The morning docket job already reads every standing-committee
+# meeting notice; its dashboard sync publishes them in the
+# dashboard data feed's `hearings` list. This tool reads that
+# feed at call time and returns ONLY what the feed contains —
+# the same honesty family as the bill lookup: no constructed
+# meeting links, no derived streaming URLs, no remembered times.
+# A meeting record's own `link`, when the feed carries one, is
+# the only meeting address the twin may ever pass along, and it
+# travels verbatim (by text, through texting.send_meeting_link's
+# code gate).
+#
+# Feed shape per entry (morning job, Dec 25, 2026): {date
+# (YYYY-MM-DD), display, committee, item, room, link,
+# agenda_posted}. Notice-only meetings carry agenda_posted
+# false and item "No agenda posted yet". The parser tolerates
+# missing fields and the older location/url spellings, so a
+# feed revision degrades to less detail, never to invention.
+#
+# FEED URL STATUS (verified Dec 25, 2026): the dashboard app
+# reads its data.json server-side and does NOT currently serve
+# it — https://karellen.mtolympusproject.org/data.json returns
+# 404 today, as do the other candidate paths. MEETINGS_FEED_URL
+# below is the canonical address the feed will be served at;
+# until it is live, every call here lands on the honest
+# feed_unreachable / no-meetings path, which is the correct
+# spoken behavior anyway (the schedule is not hers to give
+# from anywhere else). Flagged in the .2 build report.
+# ---------------------------------------------------------------------------
+
+MEETINGS_FEED_URL = "https://karellen.mtolympusproject.org/data.json"
+
+
+def _fetch_feed_text(url):
+    """One polite GET of the dashboard's data feed. Separated so
+    tests can stub it (same pattern as _fetch_html)."""
+    req = urllib.request.Request(
+        url, headers={"User-Agent": _SITE_USER_AGENT}, method="GET"
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
+def _normalize_meeting(item):
+    """One feed entry -> the record the brain may speak from, or
+    None when the entry carries neither a date nor a committee
+    (nothing safe to say about it)."""
+    if not isinstance(item, dict):
+        return None
+    record = {
+        "date": str(item.get("date") or "").strip(),
+        "display": str(item.get("display") or "").strip(),
+        "committee": str(
+            item.get("committee") or item.get("name") or ""
+        ).strip(),
+        "item": str(item.get("item") or "").strip(),
+        "room": str(
+            item.get("room") or item.get("location") or ""
+        ).strip(),
+        "link": str(item.get("link") or item.get("url") or "").strip(),
+        "code": str(item.get("code") or "").strip(),
+    }
+    if "agenda_posted" in item:
+        record["agenda_posted"] = bool(item.get("agenda_posted"))
+    if not (record["date"] or record["committee"]):
+        return None
+    return record
+
+
+def lookup_committee_meetings(committee="", fetcher=None, feed_url=None):
+    """Committee meetings from the dashboard's morning feed.
+
+    `fetcher` is the feed GET (tests inject a fake); the default
+    is the real fetch. Returns ONLY what the feed lists, in date
+    order, filtered to the named committee when one is given
+    (matched against the committee name/code as the feed writes
+    them). An empty or unreadable feed is a plain result the
+    brain turns into "the schedule isn't posted yet" plus a
+    message offer — never an improvised time, place, or link.
+    """
+    try:
+        raw = (fetcher or _fetch_feed_text)(feed_url or MEETINGS_FEED_URL)
+        data = json.loads(raw)
+    except Exception:  # noqa: BLE001 - an unreachable feed is a result
+        return {
+            "ok": False,
+            "error": "feed_unreachable",
+            "note": (
+                "The committee meeting schedule could not be "
+                "reached just now. Say so plainly — do NOT state "
+                "any meeting time, place, or link from memory — "
+                "and offer to take a message for Steve."
+            ),
+        }
+    hearings = data.get("hearings") if isinstance(data, dict) else None
+    records = [
+        record
+        for record in (
+            _normalize_meeting(item) for item in (hearings or [])
+        )
+        if record
+    ]
+    query = (committee or "").strip().lower()
+    if query:
+        records = [
+            record
+            for record in records
+            if query in (record["committee"] + " " + record["code"]).lower()
+            or (
+                record["committee"]
+                and record["committee"].lower() in query
+            )
+        ]
+    records.sort(key=lambda r: (r["date"] or "9999-99-99", r["committee"]))
+    records = records[:10]
+    if not records:
+        return {
+            "ok": False,
+            "error": "no_meetings_listed",
+            "committee": query,
+            "note": (
+                "The dashboard feed lists no committee meetings"
+                + (" for that committee" if query else "")
+                + " right now — the schedule is not posted yet. "
+                "Say so plainly, do NOT invent a meeting time, "
+                "place, or link, and offer to take a message for "
+                "Steve."
+            ),
+        }
+    return {
+        "ok": True,
+        "meetings": records,
+        "note": (
+            "These meetings come from the dashboard's morning "
+            "feed, exactly as published. Give ONLY what is here — "
+            "the committee, the date and time, and the room as "
+            "written. When a record's agenda_posted is false, say "
+            "plainly that no agenda is posted yet and never "
+            "invent agenda items for it; when it is true, the "
+            "item field is what the feed says the meeting covers. "
+            "A meeting's link may be passed along only when the "
+            "record itself carries one, verbatim — never "
+            "construct a meeting or streaming address. To TEXT a "
+            "meeting's link to a caller on the opt-in list, use "
+            "text_meeting_link: it re-reads the feed in code and "
+            "sends the record's own link."
         ),
     }

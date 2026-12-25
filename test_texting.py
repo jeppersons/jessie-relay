@@ -47,6 +47,15 @@ Proves:
     twice on one call session texts ONCE — the repeat returns
     already_sent without a second POST — while a different link,
     a different call, or a session-less send still goes out.
+12. The lookup→send pipe (Dec 25, 2026, brain 2026-12-25.2):
+    verified bill links (tools.lookup_bill_links) and feed
+    meeting links (tools.lookup_committee_meetings) reach a
+    caller's phone BY TEXT under send_link_text's exact gates —
+    pinned recipient, session verdict, session ledger — and the
+    send path refuses a non-opted-in recipient for EVERY link
+    type, including the opt-in page's own key. Twilio stubbed;
+    the bill live-check and the feed fetch stubbed through the
+    tools module.
 """
 
 import json
@@ -388,6 +397,229 @@ def main():
     assert no_session["ok"] is True and len(posts) == 4, no_session
     print("11. repeat-execution guard: same call + same link texts "
           "once, everything else sends OK")
+
+    # 12. The lookup→send pipe (Dec 25, 2026, brain 2026-12-25.2):
+    # verified bill links and feed meeting links reach a caller's
+    # phone BY TEXT, under the same gates as send_link_text. The
+    # Twilio POST is a fake opener; the bill live-check and the
+    # feed fetch are stubbed through the tools module.
+    import tools as bill_tools
+
+    posts12 = []
+
+    class _Resp12:
+        def read(self):
+            return json.dumps({"sid": "SM-pipe-test"}).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def opener12(req, timeout=30):
+        posts12.append(req)
+        return _Resp12()
+
+    def boom12(req, timeout=30):
+        raise AssertionError("a refused send must never reach Twilio")
+
+    real_url_live = bill_tools._url_live
+    real_feed_fetch = bill_tools._fetch_feed_text
+    bill_tools._url_live = lambda url: True
+    try:
+        # (a) opted-in session: the verified H.B. 102 links are
+        # texted to the session number exactly once — a bogus
+        # model-supplied recipient cannot take effect.
+        sess12 = b.new_session()
+        sess12.setup(
+            {"type": "setup", "callSid": "CA-pipe-1",
+             "from": "+18017079100", "to": "+13853816262"}
+        )
+        out = json.loads(
+            texting.execute_bill_send(
+                sess12,
+                {"bill": "H.B. 102", "to_number": "+18015559999"},
+                opener=opener12,
+            )
+        )
+        assert out["ok"] is True and out["to"] == "+18017079100", out
+        assert len(posts12) == 1, posts12
+        form = urllib.parse.parse_qs(posts12[0].data.decode())
+        body12 = form["Body"][0]
+        assert form["To"] == ["+18017079100"], form
+        assert "H.B. 102" in body12, body12
+        assert "HB0102.html?utm_source=twin" in body12, body12
+        assert "HB0102.pdf?utm_source=twin" in body12, body12
+        assert "utm_content=bill_hb0102" in body12, body12
+        # (b) the repeat on the same call: already_sent, no POST.
+        again = json.loads(
+            texting.execute_bill_send(
+                sess12, {"bill": "HB 102"}, opener=opener12
+            )
+        )
+        assert again["ok"] is True and again.get("already_sent") is True, again
+        assert len(posts12) == 1, posts12
+        # (c) OFF verdict: refused, no POST.
+        sess12_off = b.new_session()
+        sess12_off.setup(
+            {"type": "setup", "callSid": "CA-pipe-2",
+             "from": "+18015559999", "to": "+13853816262"}
+        )
+        out = json.loads(
+            texting.execute_bill_send(
+                sess12_off, {"bill": "HB 102"}, opener=boom12
+            )
+        )
+        assert out["ok"] is False and out["error"] == "not_opted_in", out
+        # (d) no verdict at all: fail closed.
+        sess12_none = b.new_session()
+        out = json.loads(
+            texting.execute_bill_send(
+                sess12_none, {"bill": "HB 102"}, opener=boom12
+            )
+        )
+        assert out["ok"] is False and out["error"] == "no_setup_verdict", out
+        # (e) direct core, stranger, no verdict: refused BEFORE
+        # any live check runs — the gate precedes verification.
+        check_calls = []
+
+        def counting_live(url):
+            check_calls.append(url)
+            return True
+
+        bill_tools._url_live = counting_live
+        out = texting.send_bill_links("+18015550142", "HB 102", opener=boom12)
+        assert out["ok"] is False and out["error"] == "not_opted_in", out
+        assert check_calls == [], check_calls
+        # (f) unverifiable bill: no send.
+        bill_tools._url_live = lambda url: False
+        out = texting.send_bill_links("+18017079100", "HB 102", opener=boom12)
+        assert out["ok"] is False and out["error"] == "bill_not_found", out
+        # (g) partial verification: only the verified link is sent.
+        bill_tools._url_live = lambda url: url.endswith(".pdf")
+        posts12.clear()
+        out = texting.send_bill_links("+18017079100", "HB 102", opener=opener12)
+        assert out["ok"] is True and len(posts12) == 1, out
+        body12 = urllib.parse.parse_qs(posts12[0].data.decode())["Body"][0]
+        assert "HB0102.pdf?utm_source=twin" in body12, body12
+        assert "HB0102.html" not in body12, body12
+        # (h) unparseable designator: refused before any check.
+        def dead_live(url):
+            raise AssertionError("unparseable must not reach a check")
+
+        bill_tools._url_live = dead_live
+        out = texting.send_bill_links("+18017079100", "banana", opener=boom12)
+        assert out["ok"] is False and out["error"] == "unparseable_bill", out
+        bill_tools._url_live = lambda url: True
+
+        # Meetings: the feed record's own link, same gates.
+        feed12 = {
+            "hearings": [
+                {
+                    "date": "2027-01-20",
+                    "display": "Tuesday, January 20, 2027 at 8:00 AM",
+                    "committee": "House Education Committee",
+                    "item": "No agenda posted yet",
+                    "room": "445 State Capitol",
+                    "link": "https://le.utah.gov/committee/meeting-house-education",
+                    "agenda_posted": False,
+                },
+                {
+                    "date": "2027-01-21",
+                    "display": "Thursday, January 21, 2027 at 9:00 AM",
+                    "committee": "Senate Education Committee",
+                    "item": "S.B. 64 - discussion",
+                    "room": "210 Senate Building",
+                    "link": "",
+                    "agenda_posted": True,
+                },
+            ]
+        }
+        bill_tools._fetch_feed_text = lambda url: json.dumps(feed12)
+        posts12.clear()
+        sess12m = b.new_session()
+        sess12m.setup(
+            {"type": "setup", "callSid": "CA-pipe-3",
+             "from": "+18017079100", "to": "+13853816262"}
+        )
+        out = json.loads(
+            texting.execute_meeting_send(
+                sess12m, {"committee": "House Education"}, opener=opener12
+            )
+        )
+        assert out["ok"] is True and len(posts12) == 1, out
+        body12 = urllib.parse.parse_qs(posts12[0].data.decode())["Body"][0]
+        assert "meeting-house-education?utm_source=twin" in body12, body12
+        assert "House Education Committee" in body12, body12
+        again = json.loads(
+            texting.execute_meeting_send(
+                sess12m, {"committee": "House Education"}, opener=opener12
+            )
+        )
+        assert again.get("already_sent") is True and len(posts12) == 1, again
+        out = json.loads(
+            texting.execute_meeting_send(
+                sess12_off, {"committee": "House Education"}, opener=boom12
+            )
+        )
+        assert out["ok"] is False and out["error"] == "not_opted_in", out
+        out = json.loads(
+            texting.execute_meeting_send(
+                sess12m, {"committee": "Senate Education"}, opener=boom12
+            )
+        )
+        assert out["ok"] is False and out["error"] == "no_link_in_record", out
+        bill_tools._fetch_feed_text = lambda url: json.dumps({"hearings": []})
+        out = json.loads(
+            texting.execute_meeting_send(sess12m, {}, opener=boom12)
+        )
+        assert out["ok"] is False and out["error"] == "no_meetings_listed", out
+    finally:
+        bill_tools._url_live = real_url_live
+        bill_tools._fetch_feed_text = real_feed_fetch
+
+    # The wall, for EVERY link type (Steve's follow-up, Dec 25,
+    # 2026): the send path itself refuses a non-opted-in recipient
+    # — including the opt-in page's own key. The opt-in page is
+    # SPOKEN to a non-opted-in caller, never texted.
+    out = json.loads(texting.execute_send(sess12_off, {"link": "sms_optin"}))
+    assert out["ok"] is False and out["error"] == "not_opted_in", out
+    out = texting.send_link_text("+18015550142", "sms_optin", opener=boom12)
+    assert out["ok"] is False and out["error"] == "not_opted_in", out
+
+    # Brain-text pins for .2: the version, the delivery rules,
+    # the scripted not-opted-in flow, the pronunciation note.
+    brain_text12 = open(
+        os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "TWIN_BRAIN.md"
+        ),
+        encoding="utf-8",
+    ).read()
+    for pin in (
+        "INSTRUCTION VERSION: 2026-12-25.2",
+        "text_bill_links",
+        "text_meeting_link",
+        "Reading a bill URL aloud is not delivery",
+        "never substitute a table link",
+        "you need to opt in",
+        "Reading is the fallback delivery, not the first move",
+        "spoken only: you never text the opt-in page",
+        "no agenda is posted yet",
+        "PLAY-toh",
+        "too-ILL-uh",
+        "HURR-uh-kin",
+    ):
+        assert pin in brain_text12, pin
+    tool_names12 = {t["name"] for t in texting.TOOL_DEFINITIONS}
+    assert {
+        "send_link_text",
+        "text_bill_links",
+        "text_meeting_link",
+    } <= tool_names12, tool_names12
+    print("12. lookup->send pipe: verified bill + feed meeting links "
+          "text under the session verdict; the wall holds for every "
+          "link type; brain pins OK")
 
     print("ALL TEXTING TESTS PASSED")
 
