@@ -12,6 +12,45 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-25.2 — The bill-link pipe
+**December 25, 2026 · commit `1f90d231`**
+
+- Steve's first proof call on .1 asked for a copy of H.B. 102 — a filed
+  bill, verified live that morning. The twin tried to read the link
+  aloud; when he said he needed it texted (he is opted in), she handed
+  him the front-door and Meet Jessie links instead, then tried to read
+  it to him again. The diagnosis was structural: .1's bill lookup could
+  construct and live-verify a bill's links, but no tool path existed to
+  text them — her only sending power took fixed table keys, so she fell
+  back on speaking and substituting. Worse, her instructions described
+  texting bill links as if the pipe already existed.
+- .2 builds the missing pipe: `text_bill_links` rebuilds the bill's
+  status-page and bill-text links through the lookup and live-verifies
+  them inside the call, then texts only what verified. The recipient is
+  pinned to the session's caller, the opt-in gate is checked in code
+  before any send, and the session send ledger from .1 applies — the
+  same bill cannot be texted twice on one call. Her instructions now
+  say it plainly: a bill link asked for by an opted-in caller is
+  delivered by text; reading a URL aloud is not delivery, and a table
+  link is never a substitute for the bill page asked for.
+- Committee meetings join the lookup family: `lookup_committee_meetings`
+  reads the legislative dashboard's hearings feed at call time — the
+  same data the morning docket refresh builds — and returns only what
+  the feed contains. A meeting record's own link can be texted to an
+  opted-in caller through the same gate (`text_meeting_link`). Nothing
+  is derived or constructed: if it is not in the feed, she says so and
+  takes a message. (The feed's public address is wired in, but the
+  dashboard does not serve it yet — until it does, meeting lookups land
+  on the honest unreachable answer.)
+- The not-opted-in link flow is now scripted end to end: she says links
+  go by text and texting takes an opt-in, speaks the opt-in page
+  address aloud (spoken only — the consent wall has no exceptions, not
+  even for the opt-in page itself), reads the verified link over the
+  phone as the fallback, and offers to take a message.
+- Names said right: a compact pronunciation note joins her material —
+  Plato is PLAY-toh (the .1 proof call caught her mispronouncing it),
+  alongside Tooele (too-ILL-uh) and Hurricane (HURR-uh-kin).
+
 ## Brain 2026-12-25.1 — The Christmas Day link fix
 **December 25, 2026 · commit `44ee82a4`**
 
