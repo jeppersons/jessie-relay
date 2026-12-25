@@ -76,6 +76,14 @@ failure in this same store via save_field_report below, so the
 main Jessie's poll surfaces it next to the messages. A field
 report is not a message: its record carries kind="field_report"
 and the three essence fields, and recall never returns one.
+
+Dec 25, 2026 (brain 2026-12-25.1): save_message is idempotent
+within a call. Round 3's repeat-execution defect saved the same
+caller message two and three times on a single call; now, when
+the session's call sid already holds a message with the same
+normalized text, the save returns the existing record with
+already_saved=True and writes nothing. Field reports are never
+treated as duplicates of a caller message (or vice versa).
 """
 
 import json
@@ -194,6 +202,15 @@ def _forward_to_sink(record):
         return f"failed:{exc}"
 
 
+def _normalized_message(text):
+    """Whitespace-collapsed, case-folded message text — the
+    comparison key for the same-call duplicate guard. Round 3's
+    duplicate copies drifted in pronouns and spacing; exact-text
+    matching alone would have missed them, and this normalization
+    is the honest middle: same words, same message."""
+    return " ".join((text or "").split()).casefold()
+
+
 def save_message(session, caller_name, message, callback_number="", source="in-call-tool"):
     """Persist one confirmed phone message. Returns a result dict.
 
@@ -216,6 +233,21 @@ def save_message(session, caller_name, message, callback_number="", source="in-c
     }
     if not record["caller_name"] or not record["message"]:
         return {"ok": False, "error": "name_and_message_required"}
+    if record["call_sid"]:
+        wanted = _normalized_message(record["message"])
+        for existing in _read_all_records():
+            if (
+                existing.get("call_sid") == record["call_sid"]
+                and existing.get("kind") != "field_report"
+                and _normalized_message(existing.get("message", "")) == wanted
+            ):
+                return {
+                    "ok": True,
+                    "saved": True,
+                    "already_saved": True,
+                    "id": existing.get("id", ""),
+                    "sink": "already_saved",
+                }
     try:
         path = store_path()
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
@@ -301,7 +333,14 @@ def execute_save(session, tool_input):
         tool_input.get("message", ""),
         tool_input.get("callback_number", ""),
     )
-    if result.get("ok"):
+    if result.get("already_saved"):
+        result["note"] = (
+            "That message was already saved earlier in this call — "
+            "it is on Jessie's desk once, and that is enough. Do "
+            "NOT save it again; tell the caller Steve will get it "
+            "word for word."
+        )
+    elif result.get("ok"):
         result["note"] = (
             "The message is saved on Jessie's desk. You may now tell "
             "the caller Steve will get it word for word."

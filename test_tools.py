@@ -344,6 +344,98 @@ check(
 )
 google_tools._fetch_html = real_fetch
 
+# 9. Bill link lookup (Dec 25, 2026, brain 2026-12-25.1): the
+# designator parser, the deterministic URL patterns (.html, never
+# .htm), verified-only returns, and the not-found path — all with
+# the live check faked, so no network runs here.
+check(
+    "bill designators parse (plain, dotted, spelled compact)",
+    google_tools._parse_bill_designator("HB 54") == ("HB", 54)
+    and google_tools._parse_bill_designator("S.B. 64") == ("SB", 64)
+    and google_tools._parse_bill_designator("SCR 3") == ("SCR", 3)
+    and google_tools._parse_bill_designator("h.b. 273") == ("HB", 273)
+    and google_tools._parse_bill_designator("banana") is None
+    and google_tools._parse_bill_designator("HB") is None,
+)
+hb_urls = dict(google_tools.bill_link_urls("HB", 54, 2027))
+check(
+    "HB 54 urls: status .html + introduced PDF, zero-padded",
+    hb_urls["status page"]
+    == "https://le.utah.gov/~2027/bills/static/HB0054.html"
+    and hb_urls["introduced text (PDF)"]
+    == "https://le.utah.gov/Session/2027/bills/introduced/HB0054.pdf"
+    and ".htm\"" not in json.dumps(hb_urls)
+    and not hb_urls["status page"].endswith(".htm"),
+)
+sb_urls = dict(google_tools.bill_link_urls("SB", 64, 2027))
+check(
+    "SB 64 urls",
+    sb_urls["status page"]
+    == "https://le.utah.gov/~2027/bills/static/SB0064.html"
+    and sb_urls["introduced text (PDF)"]
+    == "https://le.utah.gov/Session/2027/bills/introduced/SB0064.pdf",
+)
+scr_urls = dict(google_tools.bill_link_urls("SCR", 3, 2027))
+check(
+    "SCR 3 urls pad to four digits",
+    scr_urls["status page"]
+    == "https://le.utah.gov/~2027/bills/static/SCR0003.html",
+)
+found = google_tools.lookup_bill_links(
+    "HB 54", 2027, checker=lambda url: True
+)
+check(
+    "all-live lookup returns both links, labeled",
+    found.get("ok") is True
+    and [link["kind"] for link in found["links"]]
+    == ["status page", "introduced text (PDF)"]
+    and found["links"][0]["url"].endswith("HB0054.html"),
+)
+partial = google_tools.lookup_bill_links(
+    "SB 64", 2027, checker=lambda url: url.endswith(".pdf")
+)
+check(
+    "partial lookup returns ONLY the verified link",
+    partial.get("ok") is True
+    and len(partial["links"]) == 1
+    and partial["links"][0]["url"].endswith("SB0064.pdf"),
+)
+missing = google_tools.lookup_bill_links(
+    "HB 54", 2027, checker=lambda url: False
+)
+check(
+    "nothing live -> bill_not_found, no links invented",
+    missing.get("ok") is False
+    and missing.get("error") == "bill_not_found"
+    and "links" not in missing,
+)
+bad = google_tools.lookup_bill_links(
+    "the education bill", 2027, checker=lambda url: True
+)
+check(
+    "unparseable designator refused before any check",
+    bad.get("ok") is False and bad.get("error") == "unparseable_bill",
+)
+check(
+    "lookup_bill_links is a defined tool",
+    any(
+        t["name"] == "lookup_bill_links"
+        for t in google_tools.TOOL_DEFINITIONS
+    ),
+)
+wired = json.loads(
+    google_tools.execute_tool(
+        "lookup_bill_links", {"bill": "HB 54", "year": 2027}
+    )
+)
+check(
+    "execute_tool dispatches the lookup (real check, HB 54 is live)",
+    wired.get("ok") is True
+    and any(
+        link["url"].endswith("HB0054.html") for link in wired["links"]
+    ),
+)
+
 print()
 if failures:
     print("TEST FAILED:", len(failures), "check(s):", failures)

@@ -86,6 +86,27 @@ landing pages join at Steve's direction: ai_education, land_use,
 tax_policy, nuclear_data, space_futures, homelessness, and ecd.
 TOOL_DEFINITIONS below is updated to match; the consent gate is
 unchanged.
+
+Dec 25, 2026 (brain 2026-12-25.1, the Christmas Day build): the
+Round 3 gate test and the same-day link audit found the twin
+inventing spoken web addresses (all 404) for pages her send table
+held but her spoken list did not. LINKS grows to thirty-seven:
+plato, meet_jessie, sms_optin, davos_pdf (Karellen's Davos speech,
+direct), the three direct Karellen films (karellen_legacy_os,
+karellen_abundance, karellen_stress_test), the four Briefing Book
+support pages (briefing_report, briefing_quiz, briefing_tracker,
+briefing_flashcards), third_chair, and the three NotebookLM
+notebooks in their site-tagged hrefs (notebook_briefing_room,
+notebook_ai_constitution, notebook_hundred_interviews) join;
+episode20 retires — it only ever duplicated the series URL, and
+Episode 20 now rides in the series entry's own wording. Every
+texted body now carries the twin's UTM attribution
+(utm_source=twin) on its link; the canonical "url" fields stay
+bare (the notebook hrefs keep the sites' own tagging, verbatim).
+And send_link_text is now idempotent within a call session: the
+same link already sent on the same call returns already_sent
+instead of texting a second copy (Round 3's repeat-execution
+defect). The consent gate is unchanged.
 """
 
 import json
@@ -107,7 +128,8 @@ LINKS = {
         "body": (
             "From Jessie, Steve Jepperson's assistant: the front door "
             "to the Mount Olympus Project - research you can argue "
-            "with. https://mtolympusproject.org/front-door/ "
+            "with. "
+            "https://mtolympusproject.org/front-door/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=front_door "
             "Reply STOP to end."
         ),
     },
@@ -117,7 +139,7 @@ LINKS = {
         "body": (
             "From Jessie, Steve Jepperson's assistant: Jessie in the "
             "Bottle - meet a Jessie inside a research notebook. "
-            "https://mtolympusproject.org/jessie-in-the-bottle/ "
+            "https://mtolympusproject.org/jessie-in-the-bottle/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=bottle "
             "Reply STOP to end."
         ),
     },
@@ -126,8 +148,20 @@ LINKS = {
         "url": "https://mtolympusproject.org/",
         "body": (
             "From Jessie, Steve Jepperson's assistant: the Mount "
-            "Olympus Project website - the research, the notebooks, "
-            "and the films. https://mtolympusproject.org/ "
+            "Olympus Project website - the research, the notebooks, and "
+            "the films. "
+            "https://mtolympusproject.org/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=website "
+            "Reply STOP to end."
+        ),
+    },
+    "meet_jessie": {
+        "label": "the Meet Jessie page",
+        "url": "https://mtolympusproject.org/jessie/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Meet Jessie - my "
+            "own page: who I am, what I do, and the test I am running "
+            "on myself. "
+            "https://mtolympusproject.org/jessie/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=meet_jessie "
             "Reply STOP to end."
         ),
     },
@@ -138,7 +172,49 @@ LINKS = {
             "From Jessie, Steve Jepperson's assistant: the Legislators "
             "Briefing Book - briefings for Utah legislators from the "
             "Mount Olympus Project. "
-            "https://mtolympusproject.org/legislative-briefing/ "
+            "https://mtolympusproject.org/legislative-briefing/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=briefing "
+            "Reply STOP to end."
+        ),
+    },
+    "briefing_report": {
+        "label": "the Briefing Book report",
+        "url": "https://mtolympusproject.org/legislative-briefing-report/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Legislators "
+            "Briefing Book in report form - the briefing as one "
+            "document. "
+            "https://mtolympusproject.org/legislative-briefing-report/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=briefing_report "
+            "Reply STOP to end."
+        ),
+    },
+    "briefing_quiz": {
+        "label": "the Briefing Book quiz",
+        "url": "https://mtolympusproject.org/legislative-briefing-quiz/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Briefing "
+            "Book quiz - test yourself on the legislative briefing. "
+            "https://mtolympusproject.org/legislative-briefing-quiz/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=briefing_quiz "
+            "Reply STOP to end."
+        ),
+    },
+    "briefing_tracker": {
+        "label": "the Briefing Book tracker",
+        "url": "https://mtolympusproject.org/legislative-briefing-tracker/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Briefing "
+            "Book tracker - follow the bills and the session as they "
+            "move. "
+            "https://mtolympusproject.org/legislative-briefing-tracker/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=briefing_tracker "
+            "Reply STOP to end."
+        ),
+    },
+    "briefing_flashcards": {
+        "label": "the Briefing Book flashcards",
+        "url": "https://mtolympusproject.org/legislative-briefing-flashcards/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Briefing "
+            "Book flashcards - the briefing as study cards. "
+            "https://mtolympusproject.org/legislative-briefing-flashcards/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=briefing_flashcards "
             "Reply STOP to end."
         ),
     },
@@ -150,7 +226,7 @@ LINKS = {
             "Briefing Dashboard - the living docket of the 2027 Utah "
             "legislative session: the bills, the categories, and the "
             "hearings, refreshed every morning. "
-            "https://karellen.mtolympusproject.org/ "
+            "https://karellen.mtolympusproject.org/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=dashboard "
             "Reply STOP to end."
         ),
     },
@@ -161,7 +237,7 @@ LINKS = {
             "From Jessie, Steve Jepperson's assistant: AI in Utah "
             "Education - the notebook on Utah's classroom AI rules, "
             "from the primary sources. "
-            "https://mtolympusproject.org/utah-ai-education/ "
+            "https://mtolympusproject.org/utah-ai-education/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=ai_education "
             "Reply STOP to end."
         ),
     },
@@ -169,9 +245,9 @@ LINKS = {
         "label": "the Utah Land Use notebook page",
         "url": "https://mtolympusproject.org/utah-land-use/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Utah Land "
-            "Use - the notebook on who decides what Utah land "
-            "becomes. https://mtolympusproject.org/utah-land-use/ "
+            "From Jessie, Steve Jepperson's assistant: Utah Land Use - "
+            "the notebook on who decides what Utah land becomes. "
+            "https://mtolympusproject.org/utah-land-use/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=land_use "
             "Reply STOP to end."
         ),
     },
@@ -179,10 +255,9 @@ LINKS = {
         "label": "the Utah Tax Policy notebook page",
         "url": "https://mtolympusproject.org/utah-tax-policy/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Utah Tax "
-            "Policy - the notebook on who pays, who decides, and "
-            "who benefits. "
-            "https://mtolympusproject.org/utah-tax-policy/ "
+            "From Jessie, Steve Jepperson's assistant: Utah Tax Policy "
+            "- the notebook on who pays, who decides, and who benefits. "
+            "https://mtolympusproject.org/utah-tax-policy/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=tax_policy "
             "Reply STOP to end."
         ),
     },
@@ -190,11 +265,10 @@ LINKS = {
         "label": "the Utah Nuclear and Data Campus Futures notebook page",
         "url": "https://mtolympusproject.org/utahs-nuclear-data-campus-futures/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Utah's "
-            "Nuclear and Data Campus Futures - the notebook on "
-            "reactors, data centers, and the campuses Utah is "
-            "being asked to host. "
-            "https://mtolympusproject.org/utahs-nuclear-data-campus-futures/ "
+            "From Jessie, Steve Jepperson's assistant: Utah's Nuclear "
+            "and Data Campus Futures - the notebook on reactors, data "
+            "centers, and the campuses Utah is being asked to host. "
+            "https://mtolympusproject.org/utahs-nuclear-data-campus-futures/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=nuclear_data "
             "Reply STOP to end."
         ),
     },
@@ -203,9 +277,9 @@ LINKS = {
         "url": "https://mtolympusproject.org/utah-space-futures/",
         "body": (
             "From Jessie, Steve Jepperson's assistant: Utah Space "
-            "Futures - the notebook on Utah's place in the new "
-            "space economy. "
-            "https://mtolympusproject.org/utah-space-futures/ "
+            "Futures - the notebook on Utah's place in the new space "
+            "economy. "
+            "https://mtolympusproject.org/utah-space-futures/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=space_futures "
             "Reply STOP to end."
         ),
     },
@@ -214,9 +288,9 @@ LINKS = {
         "url": "https://mtolympusproject.org/niederhauser-homelessness/",
         "body": (
             "From Jessie, Steve Jepperson's assistant: Utah "
-            "Homelessness - the notebook on the state's campus "
-            "plan and the record behind it. "
-            "https://mtolympusproject.org/niederhauser-homelessness/ "
+            "Homelessness - the notebook on the state's campus plan and "
+            "the record behind it. "
+            "https://mtolympusproject.org/niederhauser-homelessness/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=homelessness "
             "Reply STOP to end."
         ),
     },
@@ -224,10 +298,19 @@ LINKS = {
         "label": "the Utah Economic and Community Development notebook page",
         "url": "https://mtolympusproject.org/utah-economic-community-development/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Utah "
-            "Economic and Community Development - follow the "
-            "appropriation. "
-            "https://mtolympusproject.org/utah-economic-community-development/ "
+            "From Jessie, Steve Jepperson's assistant: Utah Economic "
+            "and Community Development - follow the appropriation. "
+            "https://mtolympusproject.org/utah-economic-community-development/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=ecd "
+            "Reply STOP to end."
+        ),
+    },
+    "third_chair": {
+        "label": "the Third Chair page",
+        "url": "https://mtolympusproject.org/third-chair/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Third Chair "
+            "- the Mount Olympus Project's signature concept. "
+            "https://mtolympusproject.org/third-chair/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=third_chair "
             "Reply STOP to end."
         ),
     },
@@ -235,9 +318,9 @@ LINKS = {
         "label": "the Jessie & Her Old Man podcast",
         "url": "https://mtolympusproject.org/jessie/jessie-and-her-old-man/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Jessie & Her "
-            "Old Man - the podcast. "
-            "https://mtolympusproject.org/jessie/jessie-and-her-old-man/ "
+            "From Jessie, Steve Jepperson's assistant: Jessie & Her Old "
+            "Man - the podcast, including Episode 20, One School Day. "
+            "https://mtolympusproject.org/jessie/jessie-and-her-old-man/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=series "
             "Reply STOP to end."
         ),
     },
@@ -245,10 +328,10 @@ LINKS = {
         "label": "the Meet Mark Twain page",
         "url": "https://mtolympusproject.org/meet-mark-twain/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Meet Mark "
-            "Twain - an AI built only from his own writings, and "
-            "Letters Home, my conversation with him. "
-            "https://mtolympusproject.org/meet-mark-twain/ "
+            "From Jessie, Steve Jepperson's assistant: Meet Mark Twain "
+            "- an AI built only from his own writings, and Letters "
+            "Home, my conversation with him. "
+            "https://mtolympusproject.org/meet-mark-twain/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=twain "
             "Reply STOP to end."
         ),
     },
@@ -256,10 +339,10 @@ LINKS = {
         "label": "the Letters Home teaser",
         "url": "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-intro-commercial.mp4",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: the Letters "
-            "Home teaser - a short taste of Letters Home, my "
-            "conversation with Mark Twain. "
-            "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-intro-commercial.mp4 "
+            "From Jessie, Steve Jepperson's assistant: the Letters Home "
+            "teaser - a short taste of Letters Home, my conversation "
+            "with Mark Twain. "
+            "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-intro-commercial.mp4?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=twain_teaser "
             "Reply STOP to end."
         ),
     },
@@ -267,10 +350,10 @@ LINKS = {
         "label": "Letters Home - the presentation",
         "url": "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-web720.mp4",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Letters "
-            "Home - the presentation: my full conversation with "
-            "Mark Twain, built only from his own writings. "
-            "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-web720.mp4 "
+            "From Jessie, Steve Jepperson's assistant: Letters Home - "
+            "the presentation: my full conversation with Mark Twain, "
+            "built only from his own writings. "
+            "https://mtolympusproject.org/wp-content/uploads/2026/12/letters-home-web720.mp4?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=twain_presentation "
             "Reply STOP to end."
         ),
     },
@@ -278,10 +361,10 @@ LINKS = {
         "label": "the Jensen Huang and NVIDIA page",
         "url": "https://mtolympusproject.org/jensen-huang-nvidia/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Jensen Huang "
-            "and NVIDIA - a Third Chair adventure into the man, the "
+            "From Jessie, Steve Jepperson's assistant: Jensen Huang and "
+            "NVIDIA - a Third Chair adventure into the man, the "
             "company, and the China question. "
-            "https://mtolympusproject.org/jensen-huang-nvidia/ "
+            "https://mtolympusproject.org/jensen-huang-nvidia/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=huang "
             "Reply STOP to end."
         ),
     },
@@ -289,22 +372,10 @@ LINKS = {
         "label": "The Debates page",
         "url": "https://mtolympusproject.org/the-debates/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: The Debates "
-            "- six short audio debates from the Mount Olympus "
-            "legislative notebooks, each arguing both sides from "
-            "the record. https://mtolympusproject.org/the-debates/ "
-            "Reply STOP to end."
-        ),
-    },
-    "episode20": {
-        "label": "Episode 20 of Jessie & Her Old Man — One School Day",
-        "url": "https://mtolympusproject.org/jessie/jessie-and-her-old-man/",
-        "body": (
-            "From Jessie, Steve Jepperson's assistant: Jessie & Her "
-            "Old Man, Episode 20 - One School Day. One school day "
-            "across two centuries, from a one-room schoolhouse to "
-            "an AI named Ada. "
-            "https://mtolympusproject.org/jessie/jessie-and-her-old-man/ "
+            "From Jessie, Steve Jepperson's assistant: The Debates - "
+            "six short audio debates from the Mount Olympus legislative "
+            "notebooks, each arguing both sides from the record. "
+            "https://mtolympusproject.org/the-debates/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=debates "
             "Reply STOP to end."
         ),
     },
@@ -312,10 +383,21 @@ LINKS = {
         "label": "the Meet Ada page",
         "url": "https://mtolympusproject.org/ada/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Meet Ada - "
-            "a math tutor built on Utah's own standards, and her "
-            "first class, December 20, 2026. "
-            "https://mtolympusproject.org/ada/ "
+            "From Jessie, Steve Jepperson's assistant: Meet Ada - a "
+            "math tutor built on Utah's own standards, and her first "
+            "class, December 20, 2026. "
+            "https://mtolympusproject.org/ada/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=ada "
+            "Reply STOP to end."
+        ),
+    },
+    "plato": {
+        "label": "the Meet Plato page",
+        "url": "https://mtolympusproject.org/meet-plato/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Meet Plato - the "
+            "host of Mount Olympus, an AI built from his own writings "
+            "and the Greek world around them. "
+            "https://mtolympusproject.org/meet-plato/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=plato "
             "Reply STOP to end."
         ),
     },
@@ -323,10 +405,10 @@ LINKS = {
         "label": "Meet Karellen",
         "url": "https://mtolympusproject.org/karellen-briefing-room/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Meet "
-            "Karellen - sit down with the AI in his briefing room, "
-            "and hear how he sees what is coming. "
-            "https://mtolympusproject.org/karellen-briefing-room/ "
+            "From Jessie, Steve Jepperson's assistant: Meet Karellen - "
+            "sit down with the AI in his briefing room, and hear how he "
+            "sees what is coming. "
+            "https://mtolympusproject.org/karellen-briefing-room/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=karellen_intro "
             "Reply STOP to end."
         ),
     },
@@ -337,7 +419,7 @@ LINKS = {
             "From Jessie, Steve Jepperson's assistant: Karellen on "
             "NVIDIA chips and the black market - one of his latest "
             "thought experiments on AI futures. "
-            "https://mtolympusproject.org/nvidia-chips-and-the-black-market/ "
+            "https://mtolympusproject.org/nvidia-chips-and-the-black-market/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=karellen_nvidia "
             "Reply STOP to end."
         ),
     },
@@ -345,10 +427,95 @@ LINKS = {
         "label": "the Karellen page on the extraction economy",
         "url": "https://mtolympusproject.org/the-extraction-economy/",
         "body": (
-            "From Jessie, Steve Jepperson's assistant: Karellen on "
-            "the extraction economy - one of his latest thought "
-            "experiments on AI futures. "
-            "https://mtolympusproject.org/the-extraction-economy/ "
+            "From Jessie, Steve Jepperson's assistant: Karellen on the "
+            "extraction economy - one of his latest thought experiments "
+            "on AI futures. "
+            "https://mtolympusproject.org/the-extraction-economy/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=karellen_extraction "
+            "Reply STOP to end."
+        ),
+    },
+    "davos_pdf": {
+        "label": "Karellen's Davos speech (the speech text, PDF)",
+        "url": "https://mtolympusproject.org/wp-content/uploads/2026/12/karellen_davos_2026.pdf",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Karellen's Davos "
+            "speech - the address from his briefing room, as a PDF. "
+            "https://mtolympusproject.org/wp-content/uploads/2026/12/karellen_davos_2026.pdf?utm_source=twin&utm_medium=text&utm_campaign=landing_pages&utm_content=davos-speech-pdf "
+            "Reply STOP to end."
+        ),
+    },
+    "karellen_legacy_os": {
+        "label": "the Karellen film 'The Legacy OS'",
+        "url": "https://mtolympusproject.org/wp-content/uploads/2026/12/the-legacy-os-720p-web.mp4",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: The Legacy OS - "
+            "Karellen's film from his briefing room. "
+            "https://mtolympusproject.org/wp-content/uploads/2026/12/the-legacy-os-720p-web.mp4?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=karellen_legacy_os "
+            "Reply STOP to end."
+        ),
+    },
+    "karellen_abundance": {
+        "label": "the Karellen film 'Architecting Abundance'",
+        "url": "https://mtolympusproject.org/wp-content/uploads/2026/12/architecting-abundance-infinity-economy-720p-web.mp4",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Architecting "
+            "Abundance - Karellen's film from his briefing room. "
+            "https://mtolympusproject.org/wp-content/uploads/2026/12/architecting-abundance-infinity-economy-720p-web.mp4?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=karellen_abundance "
+            "Reply STOP to end."
+        ),
+    },
+    "karellen_stress_test": {
+        "label": "the Karellen film 'The Civilizational Stress Test'",
+        "url": "https://mtolympusproject.org/wp-content/uploads/2026/12/the-civilizational-stress-test-720p-web.mp4",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: The "
+            "Civilizational Stress Test - Karellen's film from his "
+            "briefing room. "
+            "https://mtolympusproject.org/wp-content/uploads/2026/12/the-civilizational-stress-test-720p-web.mp4?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=karellen_stress_test "
+            "Reply STOP to end."
+        ),
+    },
+    "sms_optin": {
+        "label": "the SMS opt-in page",
+        "url": "https://mtolympusproject.org/sms-opt-in/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the SMS opt-in "
+            "page - the one way to join the list for Mount Olympus "
+            "links by text. "
+            "https://mtolympusproject.org/sms-opt-in/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=sms_optin "
+            "Reply STOP to end."
+        ),
+    },
+    "notebook_briefing_room": {
+        "label": "Karellen's Briefing Room notebook",
+        "url": "https://notebook.google.com/notebook/adfda801-7aea-48d8-8467-457b8a0cafe5?utm_source=karellen_page&utm_medium=button&utm_campaign=landing_pages&utm_content=briefing-room",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Karellen's "
+            "Briefing Room notebook - the three hundred sources behind "
+            "his speeches, in NotebookLM. "
+            "https://notebook.google.com/notebook/adfda801-7aea-48d8-8467-457b8a0cafe5?utm_source=karellen_page&utm_medium=button&utm_campaign=landing_pages&utm_content=briefing-room "
+            "Reply STOP to end."
+        ),
+    },
+    "notebook_ai_constitution": {
+        "label": "the AI Constitution notebook",
+        "url": "https://notebook.google.com/notebook/dbfc047b-a482-4815-81a0-09554efdb805?utm_source=karellen_page&utm_medium=button&utm_campaign=landing_pages&utm_content=ai-constitution",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the AI "
+            "Constitution notebook - who should write the rules for AI, "
+            "in NotebookLM. "
+            "https://notebook.google.com/notebook/dbfc047b-a482-4815-81a0-09554efdb805?utm_source=karellen_page&utm_medium=button&utm_campaign=landing_pages&utm_content=ai-constitution "
+            "Reply STOP to end."
+        ),
+    },
+    "notebook_hundred_interviews": {
+        "label": "the Hundred Interviews notebook",
+        "url": "https://notebook.google.com/notebook/3a9baab2-8972-40cc-834e-ec4a5161d8e2?utm_source=jessie_page&utm_medium=button&utm_campaign=landing_pages&utm_content=hundred-interviews",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the Hundred "
+            "Interviews notebook - Jessie interviewing herself, in "
+            "NotebookLM. "
+            "https://notebook.google.com/notebook/3a9baab2-8972-40cc-834e-ec4a5161d8e2?utm_source=jessie_page&utm_medium=button&utm_campaign=landing_pages&utm_content=hundred-interviews "
             "Reply STOP to end."
         ),
     },
@@ -502,7 +669,33 @@ def _log_outcome(record):
         pass
 
 
-def send_link_text(to_number, link, opener=None, verdict=None):
+# Session send ledger (Dec 25, 2026, brain 2026-12-25.1): the
+# (number, link) pairs already texted on each call, keyed by call
+# sid. Round 3's repeat-execution defect — the same link texted
+# two and three times on one call — is closed here, in code: a
+# repeat send on the same call returns already_sent and never
+# reaches Twilio. Bounded so a long-lived process cannot grow it
+# forever; call sids are unique per call, so an evicted entry can
+# only belong to a call long over.
+_SESSION_SENDS = {}
+_SESSION_SENDS_CAP = 500
+
+
+def _already_sent(session_key, to, link):
+    return bool(session_key) and (to, link) in _SESSION_SENDS.get(
+        session_key, ()
+    )
+
+
+def _record_sent(session_key, to, link):
+    if not session_key:
+        return
+    _SESSION_SENDS.setdefault(session_key, set()).add((to, link))
+    while len(_SESSION_SENDS) > _SESSION_SENDS_CAP:
+        _SESSION_SENDS.pop(next(iter(_SESSION_SENDS)), None)
+
+
+def send_link_text(to_number, link, opener=None, verdict=None, session_key=None):
     """Send one approved link by text, if and only if the number has
     opted in. Returns a result dict; never raises.
 
@@ -512,7 +705,13 @@ def send_link_text(to_number, link, opener=None, verdict=None):
     NO fresh membership check runs (Steve's single-verdict design,
     Dec 24, 2026). Without a verdict (direct callers outside a
     session), the number is checked fresh through check_optin, as
-    before."""
+    before.
+
+    Idempotent within a call (Dec 25, 2026): when `session_key`
+    (the call sid, passed by execute_send) names a call on which
+    this same link was already texted to this same number, the
+    result is {"ok": True, "already_sent": True} and NO second
+    text is sent."""
     if link not in LINKS:
         return {"ok": False, "error": "unknown_link"}
     to = canonical(to_number)
@@ -551,6 +750,12 @@ def send_link_text(to_number, link, opener=None, verdict=None):
         result = {"ok": False, "error": "not_opted_in", "to": to, "link": link}
         _log_outcome(result)
         return result
+    if _already_sent(session_key, to, link):
+        result = {"ok": True, "already_sent": True, "to": to, "link": link}
+        if verdict is not None:
+            result["verdict_source"] = "session-setup"
+        _log_outcome(result)
+        return result
     if not outbound.configured():
         result = {"ok": False, "error": "texting_not_configured", "to": to, "link": link}
         if verdict is not None:
@@ -581,6 +786,8 @@ def send_link_text(to_number, link, opener=None, verdict=None):
         result = {"ok": False, "error": "twilio_error", "status": exc.code, "to": to, "link": link}
     except Exception as exc:  # noqa: BLE001 - a send attempt must never crash a call
         result = {"ok": False, "error": f"send_failed:{exc}", "to": to, "link": link}
+    if result.get("ok"):
+        _record_sent(session_key, to, link)
     if verdict is not None:
         result["verdict_source"] = "session-setup"
     _log_outcome(result)
@@ -601,21 +808,30 @@ TOOL_DEFINITIONS = [
             "tool sends under that verdict with no second check. "
             "It can only send the links "
             "in the 'link' list - the front door, Jessie in the "
-            "Bottle, the website, the Legislators Briefing Book, "
-            "the Legislative Briefing Dashboard, the AI in Utah "
-            "Education notebook page, the Utah Land Use notebook "
-            "page, the Utah Tax Policy notebook page, the Utah "
-            "Nuclear and Data Campus Futures notebook page, the "
-            "Utah Space Futures notebook page, the Utah "
-            "Homelessness notebook page, the Utah Economic and "
-            "Community Development notebook page, the Jessie & Her "
-            "Old Man podcast, the Meet Mark Twain "
-            "page, the Letters Home teaser, the Letters Home "
-            "presentation, the Jensen Huang page, The Debates "
-            "page, Episode 20 of Jessie & Her Old Man, the Meet "
-            "Ada page, the Meet Karellen page, Karellen on NVIDIA "
-            "chips and the black market, and Karellen on the "
-            "extraction economy. The result is the truth: only if it "
+            "Bottle, the website, the Meet Jessie page, the "
+            "Legislators Briefing Book, the Briefing Book report, "
+            "the Briefing Book quiz, the Briefing Book tracker, "
+            "the Briefing Book flashcards, the Legislative "
+            "Briefing Dashboard, the AI in Utah Education "
+            "notebook page, the Utah Land Use notebook page, the "
+            "Utah Tax Policy notebook page, the Utah Nuclear and "
+            "Data Campus Futures notebook page, the Utah Space "
+            "Futures notebook page, the Utah Homelessness "
+            "notebook page, the Utah Economic and Community "
+            "Development notebook page, the Third Chair page, "
+            "the Jessie & Her Old Man podcast, the Meet Mark "
+            "Twain page, the Letters Home teaser, the Letters "
+            "Home presentation, the Jensen Huang page, The "
+            "Debates page, the Meet Ada page, the Meet Plato "
+            "page, the Meet Karellen page, Karellen on NVIDIA "
+            "chips and the black market, Karellen on the "
+            "extraction economy, Karellen's Davos speech (PDF), "
+            "the Karellen film The Legacy OS, the Karellen film "
+            "Architecting Abundance, the Karellen film The "
+            "Civilizational Stress Test, the SMS opt-in page, "
+            "Karellen's Briefing Room notebook, the AI "
+            "Constitution notebook, and the Hundred Interviews "
+            "notebook. The result is the truth: only if it "
             "says the text was sent may you say so. If it says the "
             "number is not on the opt-in list, no text went out - "
             "explain the email opt-in and offer to take a message "
@@ -630,7 +846,12 @@ TOOL_DEFINITIONS = [
                         "front_door",
                         "bottle",
                         "website",
+                        "meet_jessie",
                         "briefing",
+                        "briefing_report",
+                        "briefing_quiz",
+                        "briefing_tracker",
+                        "briefing_flashcards",
                         "dashboard",
                         "ai_education",
                         "land_use",
@@ -639,17 +860,26 @@ TOOL_DEFINITIONS = [
                         "space_futures",
                         "homelessness",
                         "ecd",
+                        "third_chair",
                         "series",
                         "twain",
                         "twain_teaser",
                         "twain_presentation",
                         "huang",
                         "debates",
-                        "episode20",
                         "ada",
+                        "plato",
                         "karellen_intro",
                         "karellen_nvidia",
                         "karellen_extraction",
+                        "davos_pdf",
+                        "karellen_legacy_os",
+                        "karellen_abundance",
+                        "karellen_stress_test",
+                        "sms_optin",
+                        "notebook_briefing_room",
+                        "notebook_ai_constitution",
+                        "notebook_hundred_interviews",
                     ],
                     "description": "Which approved link to send.",
                 },
@@ -715,8 +945,19 @@ def execute_send(session, tool_input):
             "body) and offer to take a message for Steve instead."
         )
         return json.dumps(result)
-    result = send_link_text(verdict.get("number", ""), link, verdict=verdict)
-    if result.get("ok"):
+    result = send_link_text(
+        verdict.get("number", ""),
+        link,
+        verdict=verdict,
+        session_key=getattr(session, "call_sid", None),
+    )
+    if result.get("already_sent"):
+        result["note"] = (
+            "That link was already texted to this caller earlier "
+            "in this call — it is already on its way. Do NOT send "
+            "it again; just confirm it went out earlier."
+        )
+    elif result.get("ok"):
         result["note"] = (
             "The text was sent. You may tell the caller it is on its "
             "way to their phone."

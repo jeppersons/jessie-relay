@@ -163,6 +163,69 @@ check("empty name refused", res.get("ok") is False)
 res = json.loads(phonemsg.execute_save(FakeSession(), {"caller_name": "X", "message": "  "}))
 check("empty message refused", res.get("ok") is False)
 
+# 5. Same-call duplicate save refused (Dec 25, 2026, brain
+# 2026-12-25.1): Round 3 saved one caller's message two and three
+# times on a single call. The same call sid + the same message
+# text (whitespace/case-normalized) now returns already_saved and
+# writes nothing; a different message, or the same words on a
+# different call, still saves.
+before = len(phonemsg.read_messages())
+dup_session = FakeSession()
+dup_session.call_sid = "CAtest-dup-05"
+first = json.loads(
+    phonemsg.execute_save(
+        dup_session,
+        {"caller_name": "Dup Tester", "message": "Please pass this along once."},
+    )
+)
+check("first save ok", first.get("ok") is True and first.get("saved") is True)
+second = json.loads(
+    phonemsg.execute_save(
+        dup_session,
+        {"caller_name": "Dup Tester", "message": "Please pass this along once."},
+    )
+)
+check(
+    "exact repeat returns already_saved",
+    second.get("ok") is True and second.get("already_saved") is True,
+)
+drifted = json.loads(
+    phonemsg.execute_save(
+        dup_session,
+        {"caller_name": "Dup Tester", "message": "  please   pass this along ONCE. "},
+    )
+)
+check(
+    "whitespace/case drift still counts as the same message",
+    drifted.get("already_saved") is True,
+)
+check(
+    "only one record written for the three attempts",
+    len(phonemsg.read_messages()) == before + 1,
+)
+different = json.loads(
+    phonemsg.execute_save(
+        dup_session,
+        {"caller_name": "Dup Tester", "message": "A different second message."},
+    )
+)
+check(
+    "a genuinely different message on the same call still saves",
+    different.get("ok") is True and different.get("already_saved") is not True,
+)
+other_call = FakeSession()
+other_call.call_sid = "CAtest-dup-06"
+same_words = json.loads(
+    phonemsg.execute_save(
+        other_call,
+        {"caller_name": "Dup Tester", "message": "Please pass this along once."},
+    )
+)
+check(
+    "same words on a DIFFERENT call still save",
+    same_words.get("ok") is True and same_words.get("already_saved") is not True,
+)
+
 print()
 if failures:
     print("TEST FAILED:", len(failures), "check(s):", failures)

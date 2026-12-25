@@ -18,8 +18,8 @@ Proves:
    dialed number), and the brain's system prompt states the verdict
    as a fact for both a listed and an unlisted caller.
 7. The approved link set is pinned (Dec 20, 2026 build; extended
-   Dec 22 and Dec 23, 2026): LINKS
-   holds exactly the twenty-three approved links, and the
+   Dec 22 and Dec 23, 2026, and Dec 25, 2026): LINKS holds
+   exactly the thirty-seven approved links, and the
    send_link_text tool definition's link enum matches LINKS key
    for key — the two gates on the same list can never drift
    apart silently.
@@ -31,6 +31,22 @@ Proves:
    missing verdict (caller_optin=None) refuses, fail closed.
    The Twilio POST is stubbed (urllib.request.urlopen replaced);
    no real text is ever sent.
+9. Christmas Day bodies (Dec 25, 2026, brain 2026-12-25.1):
+   episode20 is retired (Episode 20 rides in the series entry's
+   wording); every texted body carries the twin's UTM attribution
+   (the Davos PDF in its landing-page tagged form, the three
+   notebooks in the sites' own verbatim tagged hrefs) while the
+   canonical url fields stay bare.
+10. The spoken-surface invariant (Dec 25, 2026): every LINKS
+    url's path — and the dashboard host — appears verbatim in
+    TWIN_BRAIN.md, and none of the five addresses Round 3 caught
+    her inventing appears anywhere in it. This is the test that
+    would have caught the spoken-404 hole before the gate test
+    did.
+11. Repeat-execution guard (Dec 25, 2026): the same link sent
+    twice on one call session texts ONCE — the repeat returns
+    already_sent without a second POST — while a different link,
+    a different call, or a session-less send still goes out.
 """
 
 import json
@@ -167,24 +183,29 @@ def main():
 
     # 7. the approved link set is pinned (Dec 20, 2026 build;
     # dashboard added Dec 22, seven notebook landing pages added
-    # Dec 23): LINKS and the tool enum are two gates on the same
-    # list and must agree exactly — twenty-three links, no more,
-    # no fewer.
+    # Dec 23, fifteen links added and episode20 retired Dec 25):
+    # LINKS and the tool enum are two gates on the same list and
+    # must agree exactly — thirty-seven links, no more, no fewer.
     expected_links = {
-        "front_door", "bottle", "website", "briefing", "dashboard",
-        "ai_education", "land_use", "tax_policy", "nuclear_data",
-        "space_futures", "homelessness", "ecd", "series",
-        "huang", "debates", "episode20", "twain", "twain_teaser",
-        "twain_presentation", "ada", "karellen_intro",
-        "karellen_nvidia", "karellen_extraction",
+        "front_door", "bottle", "website", "meet_jessie", "briefing",
+        "briefing_report", "briefing_quiz", "briefing_tracker",
+        "briefing_flashcards", "dashboard", "ai_education",
+        "land_use", "tax_policy", "nuclear_data", "space_futures",
+        "homelessness", "ecd", "third_chair", "series", "huang",
+        "debates", "twain", "twain_teaser", "twain_presentation",
+        "ada", "plato", "karellen_intro", "karellen_nvidia",
+        "karellen_extraction", "davos_pdf", "karellen_legacy_os",
+        "karellen_abundance", "karellen_stress_test", "sms_optin",
+        "notebook_briefing_room", "notebook_ai_constitution",
+        "notebook_hundred_interviews",
     }
     assert set(texting.LINKS) == expected_links, sorted(texting.LINKS)
     tool = next(
         t for t in texting.TOOL_DEFINITIONS if t["name"] == "send_link_text"
     )
     enum = tool["input_schema"]["properties"]["link"]["enum"]
-    assert set(enum) == expected_links and len(enum) == 23, enum
-    print("7. approved link set pinned: 23 links, LINKS == tool enum OK")
+    assert set(enum) == expected_links and len(enum) == 37, enum
+    print("7. approved link set pinned: 37 links, LINKS == tool enum OK")
 
     # 8. the single-verdict send path (Dec 24, 2026): the tool's
     # recipient is pinned to the session's setup verdict, that
@@ -268,6 +289,105 @@ def main():
         texting.check_optin = real_check_optin
     print("8. single-verdict send path: pinned recipient, setup verdict "
           "gates, no second check OK")
+
+    # 9. Christmas Day bodies (Dec 25, 2026): episode20 retired
+    # into the series wording; UTM attribution in every body;
+    # canonical url fields bare (notebooks excepted — their url
+    # IS the site's verbatim tagged href).
+    assert "episode20" not in texting.LINKS
+    assert "Episode 20" in texting.LINKS["series"]["body"]
+    davos = texting.LINKS["davos_pdf"]
+    assert davos["url"] == (
+        "https://mtolympusproject.org/wp-content/uploads/2026/12/"
+        "karellen_davos_2026.pdf"
+    ), davos["url"]
+    assert (
+        "karellen_davos_2026.pdf?utm_source=twin&utm_medium=text"
+        "&utm_campaign=landing_pages&utm_content=davos-speech-pdf"
+        in davos["body"]
+    ), davos["body"]
+    for key, entry in texting.LINKS.items():
+        body = entry["body"]
+        assert body.endswith("Reply STOP to end."), key
+        if key.startswith("notebook_"):
+            # the sites' own tagged hrefs, verbatim, in url AND body
+            assert entry["url"] in body, key
+            assert "notebook.google.com/notebook/" in entry["url"], key
+        else:
+            assert "utm_" not in entry["url"], key  # canonical stays bare
+            assert "utm_source=twin&utm_medium=text" in body, key
+            if key != "davos_pdf":
+                assert f"utm_content={key}" in body, key
+    print("9. Christmas Day bodies: episode20 retired, twin UTM in "
+          "every body, canonical urls bare OK")
+
+    # 10. the spoken-surface invariant: every sendable link's path
+    # is written verbatim in TWIN_BRAIN.md (her material is the
+    # only place she may speak an address from), the dashboard
+    # host is there, and the five addresses Round 3 caught her
+    # inventing are nowhere in it.
+    brain_path = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "TWIN_BRAIN.md"
+    )
+    with open(brain_path, encoding="utf-8") as fh:
+        brain_text = fh.read()
+    for key, entry in texting.LINKS.items():
+        path = urllib.parse.urlparse(entry["url"]).path
+        if path and path != "/":
+            assert path in brain_text, (key, path)
+    assert "karellen.mtolympusproject.org" in brain_text
+    for invented in (
+        "mtolympusproject.org/nuclear-data/",
+        "mtolympusproject.org/land-use/",
+        "mtolympusproject.org/homelessness",
+        "mtolympusproject.org/ai-education/",
+        "mtolympusproject.org/legislative-briefing-dashboard",
+    ):
+        assert invented not in brain_text, invented
+    print("10. spoken-surface invariant: every LINKS path verbatim "
+          "in TWIN_BRAIN, no Round 3 inventions OK")
+
+    # 11. repeat-execution guard (Dec 25, 2026): same link, same
+    # call session -> already_sent, no second POST. Different
+    # link, different call, or no session key -> sends normally.
+    posts = []
+
+    def counting_opener(req, timeout=30):
+        posts.append(req)
+        return FakeResponse({"sid": "SM-dedupe"})
+
+    verdict = {
+        "opted_in": True,
+        "number": "+18017079100",
+        "name": "Steve Jepperson",
+    }
+    first = texting.send_link_text(
+        "+18017079100", "plato", opener=counting_opener,
+        verdict=verdict, session_key="CA-dedupe-1",
+    )
+    assert first["ok"] is True and len(posts) == 1, first
+    again = texting.send_link_text(
+        "+18017079100", "plato", opener=counting_opener,
+        verdict=verdict, session_key="CA-dedupe-1",
+    )
+    assert again["ok"] is True and again.get("already_sent") is True, again
+    assert len(posts) == 1, posts  # the repeat never reached Twilio
+    other_link = texting.send_link_text(
+        "+18017079100", "third_chair", opener=counting_opener,
+        verdict=verdict, session_key="CA-dedupe-1",
+    )
+    assert other_link["ok"] is True and len(posts) == 2, other_link
+    other_call = texting.send_link_text(
+        "+18017079100", "plato", opener=counting_opener,
+        verdict=verdict, session_key="CA-dedupe-2",
+    )
+    assert other_call["ok"] is True and len(posts) == 3, other_call
+    no_session = texting.send_link_text(
+        "+18017079100", "plato", opener=counting_opener, verdict=verdict,
+    )
+    assert no_session["ok"] is True and len(posts) == 4, no_session
+    print("11. repeat-execution guard: same call + same link texts "
+          "once, everything else sends OK")
 
     print("ALL TEXTING TESTS PASSED")
 

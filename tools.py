@@ -29,6 +29,21 @@ Legislative Briefing Dashboard. It needs no credentials (the pages
 are public), so it is deliberately NOT gated on the Google env: it
 works while the Google tools are dark. See the site-knowledge
 section below for the page set, the cache, and the grounding rule.
+
+Fourth tool (Dec 25, 2026, brain 2026-12-25.1): lookup_bill_links —
+Utah bill links by verified construction. The Dec 25 link audit
+(rec 8) asked that bill links be buildable at call time but only
+ever passed along VERIFIED: the Legislature's URLs are
+deterministic (le.utah.gov/~{year}/bills/static/{PREFIX}{NNNN}.html
+for the status page, /Session/{year}/bills/introduced/
+{PREFIX}{NNNN}.pdf for the introduced text), so the tool builds
+both from the caller's resolved designator and live-checks each
+before returning it. A link that does not verify is never
+returned — the brain says so and takes a message instead of
+improvising an address, the exact failure the Round 3 gate test
+caught on the spoken surface. Like the site tool, it reads public
+pages and is NOT gated on the Google env. See the bill-lookup
+section at the end of this module.
 """
 
 import base64
@@ -146,6 +161,45 @@ TOOL_DEFINITIONS = [
             "required": ["query"],
         },
     },
+    {
+        "name": "lookup_bill_links",
+        "description": (
+            "Get the Utah Legislature links for ONE specific bill: "
+            "its status page and its introduced text. The links are "
+            "built from the bill number and CHECKED LIVE before "
+            "they come back — only links that answer are returned. "
+            "Use when a caller asks for the link to a bill's page "
+            "or text. Give the bill exactly as resolved — letters "
+            "then number, e.g. 'HB 54', 'SB 64', 'SCR 3' — and the "
+            "session year (default 2027). Pass along ONLY the exact "
+            "addresses this tool returns, and only to a caller who "
+            "has opted in to texts; spoken, read them exactly as "
+            "returned. NEVER recite a le.utah.gov address from "
+            "memory. If the tool finds no live page, say so plainly "
+            "and offer to take a message for Steve."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "bill": {
+                    "type": "string",
+                    "description": (
+                        "The bill designator: prefix then number, "
+                        "e.g. 'HB 54', 'S.B. 64', 'SCR 3'. Prefixes: "
+                        "HB, SB, HCR, SCR, HJR, SJR, HR, SR."
+                    ),
+                },
+                "year": {
+                    "type": "integer",
+                    "description": (
+                        "The session year the bill belongs to. "
+                        "Default 2027."
+                    ),
+                },
+            },
+            "required": ["bill"],
+        },
+    },
 ]
 
 
@@ -165,6 +219,18 @@ def execute_tool(name, tool_input):
             if not query:
                 return json.dumps({"ok": False, "error": "empty_query"})
             return json.dumps(search_project_site(query))
+        except Exception as exc:  # noqa: BLE001 - tools must never crash a call
+            return json.dumps({"ok": False, "error": f"tool_failed:{exc}"})
+    # The bill lookup also reads only PUBLIC pages (live checks at
+    # le.utah.gov), so it too runs BEFORE the Google gate.
+    if name == "lookup_bill_links":
+        try:
+            bill = str(tool_input.get("bill") or "").strip()
+            if not bill:
+                return json.dumps({"ok": False, "error": "empty_bill"})
+            return json.dumps(
+                lookup_bill_links(bill, tool_input.get("year") or 2027)
+            )
         except Exception as exc:  # noqa: BLE001 - tools must never crash a call
             return json.dumps({"ok": False, "error": f"tool_failed:{exc}"})
     if not tools_enabled():
@@ -544,3 +610,135 @@ def search_project_site(query):
             "from memory — and offer to take a message for Steve."
         )
     return result
+
+
+# ---------------------------------------------------------------------------
+# Utah bill link lookup (Dec 25, 2026, brain 2026-12-25.1).
+#
+# Audit rec 8: bills by verified lookup, never by memory. The
+# Legislature's URLs are deterministic, so the tool constructs the
+# status page and the introduced-text PDF from a resolved
+# designator ("HB 54", "S.B. 64", "SCR 3"), live-checks each one,
+# and returns ONLY the URLs that answer. Committee pages were
+# considered and deliberately left out: the standing-committee
+# `com=` codes could not be sourced as a complete set and verified
+# one by one (only INTEDU was confirmed live), and a partial code
+# table is exactly the kind of half-knowledge that invents
+# addresses. Bill lookup only — see the Dec 25, 2026 changelog
+# entry.
+# ---------------------------------------------------------------------------
+
+_BILL_PREFIXES = ("HCR", "SCR", "HJR", "SJR", "HB", "SB", "HR", "SR")
+
+
+def _parse_bill_designator(text):
+    """'HB 54' / 'S.B. 64' / 'SCR 3' -> ('HB', 54) etc, or None.
+
+    Dots and spaces are hearing noise, not signal — the arbiter
+    resolves the ask to its proper name before this runs, and the
+    designator arrives in any of its spoken spellings."""
+    cleaned = re.sub(r"[.\s]+", "", (text or "").upper())
+    match = re.fullmatch(r"(HCR|SCR|HJR|SJR|HB|SB|HR|SR)0*(\d{1,4})", cleaned)
+    if not match:
+        return None
+    return match.group(1), int(match.group(2))
+
+
+def bill_link_urls(prefix, number, year):
+    """The two deterministic Legislature URLs for one bill, as
+    (kind, url) pairs. Status page: .html (the .htm form 404s —
+    pinned by test). Introduced text: the Session bills PDF."""
+    stem = f"{prefix}{number:04d}"
+    return [
+        (
+            "status page",
+            f"https://le.utah.gov/~{year}/bills/static/{stem}.html",
+        ),
+        (
+            "introduced text (PDF)",
+            f"https://le.utah.gov/Session/{year}/bills/introduced/{stem}.pdf",
+        ),
+    ]
+
+
+def _url_live(url):
+    """True when the URL answers with a 2xx final status. HEAD
+    first, with a one-byte GET fallback for servers that refuse
+    HEAD (405/501). Any other failure — DNS, timeout, 4xx, 5xx —
+    is simply not live, and the caller hears about it as a
+    not-found, never as an exception."""
+    for method in ("HEAD", "GET"):
+        try:
+            req = urllib.request.Request(
+                url, method=method, headers={"User-Agent": _SITE_USER_AGENT}
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                if method == "GET":
+                    resp.read(1)
+                if 200 <= resp.status < 300:
+                    return True
+                if resp.status not in (405, 501):
+                    return False
+        except urllib.error.HTTPError as exc:
+            if method == "HEAD" and exc.code in (405, 501):
+                continue
+            return False
+        except Exception:  # noqa: BLE001 - a dead link is a result, not a crash
+            return False
+    return False
+
+
+def lookup_bill_links(designator, year=2027, checker=None):
+    """Verified bill links for one designator. `checker` is the
+    live-check function (tests inject a fake); the default is the
+    real HTTP check. Returns ONLY verified URLs — or a not-found
+    result the brain turns into a message offer, never an
+    improvised address."""
+    parsed = _parse_bill_designator(designator)
+    if not parsed:
+        return {
+            "ok": False,
+            "error": "unparseable_bill",
+            "note": (
+                "That bill reference could not be read as a Utah bill "
+                "number. Ask the caller to say the bill again — "
+                "letters then number, like 'House Bill 54' — and do "
+                "not guess at a link."
+            ),
+        }
+    prefix, number = parsed
+    try:
+        year = int(year)
+    except (TypeError, ValueError):
+        year = 2027
+    check = checker or _url_live
+    links = [
+        {"kind": kind, "url": url}
+        for kind, url in bill_link_urls(prefix, number, year)
+        if check(url)
+    ]
+    label = f"{prefix} {number}"
+    if not links:
+        return {
+            "ok": False,
+            "error": "bill_not_found",
+            "bill": label,
+            "year": year,
+            "note": (
+                "No live page was found for that bill at the "
+                "Legislature's site, so there is no link to pass "
+                "along. Say so plainly, do NOT invent or shorten an "
+                "address, and offer to take a message for Steve."
+            ),
+        }
+    return {
+        "ok": True,
+        "bill": label,
+        "year": year,
+        "links": links,
+        "note": (
+            "These links were built from the bill number and checked "
+            "live just now. Pass along ONLY these exact addresses — "
+            "never a le.utah.gov address from memory."
+        ),
+    }
