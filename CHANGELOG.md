@@ -12,6 +12,56 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-25.1 — The Christmas Day link fix
+**December 25, 2026 · commit `44ee82a4`**
+
+- Christmas Day testing — 40 tests in all: the 20 Hundred Interviews
+  conversations plus Round 3, a 20-call gate test of this line (10 caller
+  scripts, each run opted-in and not). The consent boundary held 20 of 20
+  and comprehension held 20 of 20 — but in 5 of the 10 refused calls, the
+  twin directed callers to web addresses she had invented: plausible
+  shortenings (…/nuclear-data/, …/land-use/, a "legislative briefing
+  dashboard" on the wrong domain). Every one was a 404.
+- The same-day link audit pinned the cause: a misconfiguration, not a
+  knowledge gap. Her send table held the real pages under un-guessable
+  slugs, but her spoken list stopped at a dozen addresses and omitted the
+  dashboard and all seven notebook topic pages — so a caller who could
+  not receive texts got an improvised address where the material ran
+  out. Round 3 also caught repeat execution (one link texted three times
+  on a single call, one message saved three times) and one invented fact.
+- The spoken list now carries every address in full — the dashboard at
+  karellen.mtolympusproject.org, all seven notebook pages under their
+  real slugs, the Briefing Book support pages, the Third Chair, the SMS
+  opt-in page with its exact path in the consent paragraph — under a new
+  hard rule: an address may be spoken only if it appears verbatim in her
+  material; never construct, shorten, or improvise one. If it is not in
+  her material, she says so and takes a message.
+- The send table grows from 23 to 37 links: Meet Plato, Meet Jessie,
+  the SMS opt-in page, Karellen's Davos speech as a direct PDF, his
+  three films as direct files, the four Briefing Book support pages
+  (report, quiz, tracker, flashcards), the Third Chair page, and the
+  three NotebookLM notebooks in the exact tagged hrefs the project
+  pages carry. `episode20` retires — it only ever duplicated the series
+  URL; Episode 20 now rides in the series entry's own wording. Every
+  texted link now carries the twin's UTM attribution.
+- New tool, `lookup_bill_links`: bill links by verified construction,
+  never by memory. It builds the Legislature's deterministic status-page
+  and introduced-text URLs from the caller's resolved designator,
+  live-checks each, and returns only the ones that answer — a bill that
+  does not verify becomes a plain not-found and a message offer.
+  Committee pages were deliberately left out: the standing-committee
+  codes could not be sourced as a complete, verified set.
+- Repeat-execution guards in code: a link already texted on a call
+  returns already_sent instead of texting again, and a message already
+  saved on a call is not saved twice. The brain carries the matching
+  rule: once a send or a save is confirmed on a call, it is done.
+- A new invariant test pins the fix shut: every sendable link's path —
+  and the dashboard host — must appear verbatim in TWIN_BRAIN.md, and
+  none of the five invented Round 3 addresses may appear anywhere in
+  it. It failed on its first run (two Twain film files were missing
+  from her material) and now passes. Full local suite: all in-scope
+  test files pass.
+
 ## Brain 2026-12-24.9 — Comprehension, not strictness
 **December 24, 2026 · commit `520c0cb8`**
 
