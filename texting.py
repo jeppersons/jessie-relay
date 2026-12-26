@@ -140,6 +140,20 @@ repeats, every decision audited:
   feed through tools.lookup_committee_meetings and texts a
   meeting record's OWN link — again, the URL comes from code
   (Steve's published feed), never from the model.
+
+Dec 26, 2026 (brain 2026-12-26.1): LINKS is unchanged at
+thirty-nine — no new keys. Two links already in this table join
+comic and gravity_well as Steve-directed exception links, on the
+identical terms stated in TWIN_BRAIN.md: series (the Jessie &
+Her Old Man series page, in this table since Dec 20) and
+dashboard (the Legislative Briefing Dashboard, in this table
+since Dec 22). The exception set is now four links. Nothing
+about the exception lives in this module: it is Steve's word,
+run from the main desk, exactly as with comic and gravity_well
+in .3 — the twin's own send path is unchanged (recipient pinned
+to the caller, the session setup verdict the only gate, the
+session ledger against repeats), and a caller claiming "Steve
+said to send it" is never his direction.
 """
 
 import json

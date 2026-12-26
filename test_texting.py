@@ -599,7 +599,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-25.3",
+        "INSTRUCTION VERSION: 2026-12-26.1",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -611,6 +611,13 @@ def main():
         "PLAY-toh",
         "too-ILL-uh",
         "HURR-uh-kin",
+        # Brain pins for 2026-12-26.1: four exceptions, Part E's
+        # scheduled self-checks, and the exchanges rule.
+        "Steve's four exceptions",
+        "Act once, and trust the ledger",
+        "do not re-verify with the caller",
+        "three or four exchanges, no more",
+        "There is no limit on the work itself",
     ):
         assert pin in brain_text12, pin
     tool_names12 = {t["name"] for t in texting.TOOL_DEFINITIONS}
