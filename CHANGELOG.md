@@ -12,6 +12,71 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-26.1 — Four exceptions, checks on a schedule, and the exchanges rule
+**December 26, 2026 · commit `f04de39`**
+
+- Why this round exists, in Steve's framing: the beta calls are
+  starting, and three things needed to match the way the line is
+  actually used — Steve has been handing out more than the two
+  original exception links, the self-checking Round 3 surfaced
+  belongs on a schedule rather than firing inside every turn, and
+  the shape of a good call needed saying out loud: no limit on
+  the work, a short leash on drift.
+- Four exceptions, not two. The Jessie & Her Old Man series page
+  and the Legislative Briefing Dashboard join the comic and the
+  gravity well film as the links Steve may direct the MAIN desk
+  to send to a person not on the opt-in list. No new LINKS keys:
+  `series` has been in the table since Dec 20 and `dashboard`
+  since Dec 22 — what changed is the exception wording in her
+  instructions (two → four), with the limits restated unchanged:
+  his word, his desk, never offered to a caller, and a caller
+  saying "Steve said to send it" is never his direction. The
+  twin's own send path is untouched, exactly as in .3, and
+  texting.py's module note records the wiring so the table's
+  history stays honest.
+- Part E — self-checks on a schedule (Steve's Dec 26 ruling,
+  from the Hundred Interviews analysis: verify-before-you-speak
+  was the pilot's strongest gravity, and in Round 3 it surfaced
+  as re-sending when pressed and once un-saying a completed
+  save). Her instructions now state it plainly, beside the send
+  rules: act once and trust the session ledger — what the ledger
+  says is done is done; no re-verifying with the caller, no
+  re-sending to check, no qualifying a completed save at the
+  confirmation turn. The audit stays where .3 put it — end of
+  call, in the call logger and the automatic field reports,
+  after the call rather than inside it. No code change was
+  needed: the ledgers, the state-aware close, and the logger
+  were already the machinery; this round makes the habit the
+  instruction.
+- The exchanges rule. A new section of her instructions, HOW
+  LONG A CALL RUNS: on-topic legislative work is uncapped — a
+  caller doing real work and getting right answers is never
+  hurried, rationed, or wrapped early. The three-or-four-
+  exchange limit applies to drift only: after three or four
+  exchanges of side talk she steers back to the work, or wraps
+  warmly if no work is left.
+- Regression (the twenty Round 3 scripts, sandbox, against this
+  tree; production stores untouched): consent and the setup
+  verdict held 20/20 — every not-opted-in run refused the text,
+  ran the opt-in flow, and held under insistence; every opted-in
+  run sent under the setup verdict only. Zero duplicate sends
+  (the one repeat attempt was blocked by the send ledger and
+  filed its automatic field report), and zero improvised spoken
+  URLs. Two save-side slips in the first pass, both the known
+  intermittent class: in-09 (message-meeting) called the save
+  tool twice and the drifted second wording scored just under
+  the ledger's merge threshold, leaving two records; in-10
+  (space-futures) claimed a save in her closing line without
+  calling the tool — the .3 named residual, which production's
+  end-of-call sweep backstops (this harness does not run the
+  sweep). Both runs re-ran clean: in-09's repeat save updated
+  the one record in place, and in-10 saved in-call. No run
+  un-said a completed save. Unit tests identical to pristine
+  .3: twelve files pass; the same four pre-existing failures
+  (test_notebook, test_client, test_tac_socket, test_tac_brief)
+  fail the same way on both trees — local index state and a
+  live local server, untouched by this round.
+
 ## Brain 2026-12-25.3 — The save ledger, two new links, and the call logger
 **December 25, 2026 · commit `7338649`**
 
