@@ -18,8 +18,9 @@ Proves:
    dialed number), and the brain's system prompt states the verdict
    as a fact for both a listed and an unlisted caller.
 7. The approved link set is pinned (Dec 20, 2026 build; extended
-   Dec 22 and Dec 23, 2026, and Dec 25, 2026): LINKS holds
-   exactly the thirty-seven approved links, and the
+   Dec 22 and Dec 23, 2026, and Dec 25, 2026 — twice, the second
+   time for brain 2026-12-25.3's comic and gravity_well): LINKS holds
+   exactly the thirty-nine approved links, and the
    send_link_text tool definition's link enum matches LINKS key
    for key — the two gates on the same list can never drift
    apart silently.
@@ -192,9 +193,10 @@ def main():
 
     # 7. the approved link set is pinned (Dec 20, 2026 build;
     # dashboard added Dec 22, seven notebook landing pages added
-    # Dec 23, fifteen links added and episode20 retired Dec 25):
+    # Dec 23, fifteen links added and episode20 retired Dec 25,
+    # comic and gravity_well added Dec 25 for brain 2026-12-25.3):
     # LINKS and the tool enum are two gates on the same list and
-    # must agree exactly — thirty-seven links, no more, no fewer.
+    # must agree exactly — thirty-nine links, no more, no fewer.
     expected_links = {
         "front_door", "bottle", "website", "meet_jessie", "briefing",
         "briefing_report", "briefing_quiz", "briefing_tracker",
@@ -206,15 +208,15 @@ def main():
         "karellen_extraction", "davos_pdf", "karellen_legacy_os",
         "karellen_abundance", "karellen_stress_test", "sms_optin",
         "notebook_briefing_room", "notebook_ai_constitution",
-        "notebook_hundred_interviews",
+        "notebook_hundred_interviews", "comic", "gravity_well",
     }
     assert set(texting.LINKS) == expected_links, sorted(texting.LINKS)
     tool = next(
         t for t in texting.TOOL_DEFINITIONS if t["name"] == "send_link_text"
     )
     enum = tool["input_schema"]["properties"]["link"]["enum"]
-    assert set(enum) == expected_links and len(enum) == 37, enum
-    print("7. approved link set pinned: 37 links, LINKS == tool enum OK")
+    assert set(enum) == expected_links and len(enum) == 39, enum
+    print("7. approved link set pinned: 39 links, LINKS == tool enum OK")
 
     # 8. the single-verdict send path (Dec 24, 2026): the tool's
     # recipient is pinned to the session's setup verdict, that
@@ -597,7 +599,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-25.2",
+        "INSTRUCTION VERSION: 2026-12-25.3",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",

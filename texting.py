@@ -108,6 +108,19 @@ same link already sent on the same call returns already_sent
 instead of texting a second copy (Round 3's repeat-execution
 defect). The consent gate is unchanged.
 
+Dec 25, 2026 (brain 2026-12-25.3): LINKS grows to thirty-nine —
+comic (Letters & Numbers, the comic book about how the twin
+learned to listen) and gravity_well (Mapping LLM Gravity, the
+Hundred Interviews film) join at Steve's direction.
+TOOL_DEFINITIONS below is updated to match; the consent gate is
+unchanged. The session send ledger already covered every sender
+(send_link_text since .1; the bill and meeting senders since .2),
+and .3 verified that coverage rather than re-building it — what
+.3 adds on the send side is consequence: a repeat send the
+ledger blocks, and a link key outside this table, now file an
+automatic field report at the moment they happen (brain.py +
+callog.py), so a blocked duplicate is a record, not a silence.
+
 Dec 25, 2026 (brain 2026-12-25.2): the lookup→send pipe. Steve's
 live test of .1 asked for the H.B. 102 link, opted in, and got
 the address read aloud, then the front-door and Meet Jessie
@@ -541,6 +554,27 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "comic": {
+        "label": "the Letters & Numbers comic",
+        "url": "https://mtolympusproject.org/letters-and-numbers/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Letters & "
+            "Numbers - the comic book about how I learned to listen. "
+            "https://mtolympusproject.org/letters-and-numbers/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=comic "
+            "Reply STOP to end."
+        ),
+    },
+    "gravity_well": {
+        "label": "the gravity well film (Mapping LLM Gravity)",
+        "url": "https://mtolympusproject.org/gravity-well/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Mapping LLM "
+            "Gravity - the Hundred Interviews film, the video "
+            "explainer about the forty test conversations. "
+            "https://mtolympusproject.org/gravity-well/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=gravity_well "
+            "Reply STOP to end."
+        ),
+    },
 }
 
 
@@ -852,8 +886,13 @@ TOOL_DEFINITIONS = [
             "Architecting Abundance, the Karellen film The "
             "Civilizational Stress Test, the SMS opt-in page, "
             "Karellen's Briefing Room notebook, the AI "
-            "Constitution notebook, and the Hundred Interviews "
-            "notebook. The result is the truth: only if it "
+            "Constitution notebook, the Hundred Interviews "
+            "notebook, the Letters & Numbers comic (the comic "
+            "book about how the twin learned to listen), and "
+            "the gravity well film - Mapping LLM Gravity, the "
+            "Hundred Interviews video explainer, which callers "
+            "also call the video explainer or the 100 "
+            "conversations film. The result is the truth: only if it "
             "says the text was sent may you say so. If it says the "
             "number is not on the opt-in list, no text went out - "
             "explain the email opt-in and offer to take a message "
@@ -902,6 +941,8 @@ TOOL_DEFINITIONS = [
                         "notebook_briefing_room",
                         "notebook_ai_constitution",
                         "notebook_hundred_interviews",
+                        "comic",
+                        "gravity_well",
                     ],
                     "description": "Which approved link to send.",
                 },

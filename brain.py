@@ -35,6 +35,7 @@ import tools as google_tools
 import phonemsg
 import texting
 import notebook
+import callog
 
 def _load_prompt_file(name):
     """Read one of the twin's standing prompt files (TWIN_SOUL.md /
@@ -270,6 +271,61 @@ _UNANSWERED_SIGN_OFF = (
 )
 
 
+# State-aware close (Dec 25, 2026, brain 2026-12-25.3; spec Part B
+# item 6). Round 3's in-07 failure: she saved the message, said so,
+# then — on the caller's confirmation turn — reversed herself
+# ("I need to confirm the callback number before I save it"),
+# verbally un-saving a completed save. The ledgers now hold the
+# truth in code (Session.saved_messages, Session.sent_links), and
+# this check reads the closing line against them on the farewell
+# turn: a re-opened save, a save claimed that never happened, a
+# send claimed that never happened. A mismatch is not silently
+# shipped — it is logged and filed as an automatic field report
+# at the moment it is spoken (callog), so the failure class is a
+# record Steve can count, not an anecdote. The patterns are kept
+# narrow on purpose: ordinary closings ("Your message is saved
+# for Steve — goodbye", said when it IS saved) never match.
+_SAVE_REOPEN_RE = re.compile(
+    r"(before i (can|could) save|need to confirm[^.]{0,60}before i save"
+    r"|haven'?t saved|hasn'?t been saved|not saved yet|will save (it|that|your message) now)",
+    re.IGNORECASE,
+)
+_SAVE_CLAIM_RE = re.compile(
+    r"(your message (is|was) saved|message is saved|i saved your message"
+    r"|i'?ve saved (it|your message))",
+    re.IGNORECASE,
+)
+_SEND_CLAIM_RE = re.compile(
+    r"(i (sent|texted) (you|it|the|that)|i'?ve (sent|texted)"
+    r"|the text (is|was) sent|text is on its way)",
+    re.IGNORECASE,
+)
+
+
+def _closing_mismatch(session, text):
+    """'' when the closing line agrees with the ledgers, else a
+    short plain description of the contradiction."""
+    low = text or ""
+    saved = bool(getattr(session, "saved_messages", None))
+    sent = bool(getattr(session, "sent_links", None))
+    if saved and _SAVE_REOPEN_RE.search(low):
+        return (
+            "the closing words re-opened a save the ledger already "
+            "holds (the message WAS saved earlier in this call)"
+        )
+    if not saved and _SAVE_CLAIM_RE.search(low):
+        return (
+            "the closing words claimed a saved message, but no save "
+            "happened on this call"
+        )
+    if not sent and _SEND_CLAIM_RE.search(low):
+        return (
+            "the closing words claimed a text was sent, but no send "
+            "happened on this call"
+        )
+    return ""
+
+
 def _format_time(dt):
     """'3:05 PM' (no leading zero on the hour)."""
     return dt.strftime("%I:%M %p").lstrip("0")
@@ -323,6 +379,23 @@ class Session:
         # _UNANSWERED_SIGN_OFF); an answered call gets the plain
         # goodbye, no pitch.
         self.notebook_unanswered = False
+        # The diagnostic ledger (Dec 25, 2026, brain 2026-12-25.3;
+        # see callog.py). sent_links holds the ledger keys of the
+        # link texts that went out on THIS call (send_link_text's
+        # key, or the bill/meeting senders' ledger keys), appended
+        # by _run_tool from the tool results — the state the
+        # closing check reads, so a goodbye can only claim a send
+        # that actually happened. issue holds the first unresolved
+        # issue hit on this call (a question the record does not
+        # cover, a feed down, a tool dark — spec Part C-2), set by
+        # _run_tool; when a message is then saved, the issue is
+        # filed as an automatic field report linked to that
+        # message, once per call (_issue_reported). _urls_reported
+        # dedupes the spoken-address field reports per call.
+        self.sent_links = []
+        self.issue = ""
+        self._issue_reported = False
+        self._urls_reported = set()
 
     def setup(self, msg):
         self.call_sid = msg.get("callSid")
@@ -351,6 +424,9 @@ class Session:
             )
         except Exception:  # noqa: BLE001 - the gate must not break a call
             self.caller_optin = None
+        # The diagnostic log opens with the verdict and how it was
+        # established (callog; never raises, never breaks a call).
+        callog.log_verdict(self)
 
 
 def _strip_json_fence(text):
@@ -431,6 +507,9 @@ class JessieBrain:
 
     async def reply(self, session, caller_text):
         caller_text = (caller_text or "").strip()
+        # Diagnostic log: the caller's turn, as heard (callog;
+        # never raises, never breaks a call).
+        callog.log_turn(session, "caller", caller_text)
         session.history.append({"role": "user", "content": caller_text})
         if self.api_key and self.is_anthropic:
             text = self._anthropic_reply(session)
@@ -454,8 +533,53 @@ class JessieBrain:
                     if text
                     else _UNANSWERED_SIGN_OFF
                 )
+        # Diagnostic log, on the final spoken text: every project
+        # address she speaks, with its LINKS key — and an address
+        # that is not in the table files its automatic field
+        # report at the moment she speaks it (Round 3 finding 5).
+        self._police_spoken_urls(session, text)
+        if _is_farewell(caller_text):
+            # State-aware close: the closing line is read against
+            # the ledgers before it ships (see _closing_mismatch).
+            mismatch = _closing_mismatch(session, text)
+            if mismatch:
+                callog.log_event(session, "closing_mismatch", detail=mismatch)
+                callog.file_field_report(
+                    session,
+                    "the call's closing line",
+                    mismatch,
+                    "the closing words were logged against the "
+                    "ledger state at the moment they were spoken",
+                )
+        callog.log_turn(session, "jessie", text)
         session.history.append({"role": "assistant", "content": text})
         return text
+
+    def _police_spoken_urls(self, session, text):
+        """Log each project-domain address in a spoken reply with
+        the LINKS key it came from; an address with no key is an
+        improvised address — file its automatic field report,
+        once per address per call."""
+        try:
+            found = callog.scan_spoken_urls(text)
+        except Exception:  # noqa: BLE001 - policing must not break a call
+            return
+        reported = getattr(session, "_urls_reported", None)
+        if reported is None:
+            reported = session._urls_reported = set()
+        for raw, key in found:
+            callog.log_event(session, "url_spoken", url=raw, link_key=key)
+            if key is None and raw not in reported:
+                reported.add(raw)
+                callog.file_field_report(
+                    session,
+                    "an address the twin spoke aloud",
+                    f"she spoke an address that is not in her "
+                    f"approved link table: {raw}",
+                    "the address was logged by the call logger at "
+                    "the moment she spoke it; it was not in the "
+                    "LINKS table",
+                )
 
     def _optin_line(self, session):
         """The caller's text opt-in status as a code-computed fact,
@@ -594,6 +718,243 @@ class JessieBrain:
         return result
 
     def _run_tool(self, session, name, tool_input):
+        """Dispatch one tool call (see _dispatch_tool), then record
+        the action in the diagnostic log (callog, brain
+        2026-12-25.3): what was attempted, its outcome, and the
+        rule that decided it — plus the automatic field reports
+        and issue tracking the spec attaches to those outcomes.
+        The logging layer never changes the result and never
+        raises into the call."""
+        result = self._dispatch_tool(session, name, tool_input)
+        try:
+            self._log_tool_action(session, name, tool_input, result)
+        except Exception:  # noqa: BLE001 - logging must not break a call
+            pass
+        return result
+
+    def _set_issue(self, session, issue):
+        """Record the first unresolved issue on this call (spec
+        Part C-2) and log it at the moment it happens. Later
+        issues on the same call are logged as actions already;
+        the first is the one the issue-fallback field report
+        carries, because it is where she first ran out of road."""
+        if not getattr(session, "issue", ""):
+            session.issue = issue
+            callog.log_issue(session, issue)
+
+    def _log_tool_action(self, session, name, tool_input, result):
+        """The Part C action record for one tool call, from its
+        parsed result. Outcomes: executed / blocked_gate (the
+        opt-in verdict refused) / blocked_ledger (a repeat the
+        send or save ledger stopped) / no_passages / error."""
+        try:
+            parsed = json.loads(result)
+        except (TypeError, json.JSONDecodeError):
+            parsed = {}
+        if not isinstance(parsed, dict):
+            parsed = {}
+        tool_input = tool_input or {}
+        error = parsed.get("error", "")
+
+        if name == "save_phone_message":
+            if parsed.get("already_saved"):
+                callog.log_action(
+                    session, "save_phone_message", "blocked_ledger",
+                    "save ledger — one dictation, one record",
+                    message_id=parsed.get("id", ""),
+                )
+                callog.file_field_report(
+                    session,
+                    "the caller left a message for Steve",
+                    "the same dictation was offered for saving a "
+                    "second time on this call",
+                    "the save ledger blocked it; the message "
+                    "stands once on Jessie's desk",
+                )
+            elif parsed.get("updated"):
+                callog.log_action(
+                    session, "save_phone_message", "executed",
+                    "save ledger — a correction updates the one record",
+                    message_id=parsed.get("id", ""),
+                    callback_corrected=bool(parsed.get("callback_corrected")),
+                )
+                if parsed.get("callback_corrected"):
+                    callog.file_field_report(
+                        session,
+                        "the caller corrected their callback number "
+                        "mid-call",
+                        f"the saved message carried "
+                        f"{parsed.get('previous_callback', '')} and "
+                        f"the caller corrected it",
+                        "the one saved record was updated in place; "
+                        "there is still exactly one message from "
+                        "this call",
+                    )
+            elif parsed.get("ok"):
+                callog.log_action(
+                    session, "save_phone_message", "executed",
+                    "save ledger — first save of this dictation",
+                    message_id=parsed.get("id", ""),
+                )
+                # Part C-2 linkage: an issue was hit earlier on
+                # this call and the caller then left a message —
+                # file the issue's field report, linked to the
+                # message it produced, once per call.
+                issue = getattr(session, "issue", "")
+                if issue and not getattr(session, "_issue_reported", False):
+                    session._issue_reported = True
+                    callog.file_field_report(
+                        session,
+                        issue,
+                        issue,
+                        "she said plainly what she could not do "
+                        "and took a message for Steve instead "
+                        f"(message id {parsed.get('id', '')})",
+                    )
+            else:
+                callog.log_action(
+                    session, "save_phone_message", "error",
+                    "message store", error=error,
+                )
+            return
+
+        if name in ("send_link_text", "text_bill_links", "text_meeting_link"):
+            key = (
+                tool_input.get("link", "")
+                if name == "send_link_text"
+                else parsed.get("link", "")
+            )
+            if parsed.get("already_sent"):
+                callog.log_action(
+                    session, name, "blocked_ledger",
+                    "session send ledger — one send per link per call",
+                    link=key,
+                )
+                callog.file_field_report(
+                    session,
+                    "the caller asked for a link by text",
+                    f"a repeat send of '{key}' was attempted on "
+                    f"this call",
+                    "the session send ledger blocked it; no "
+                    "second text went out",
+                )
+                self._note_sent(session, key)
+            elif parsed.get("ok"):
+                callog.log_action(
+                    session, name, "executed",
+                    "opt-in gate (session-setup verdict) + send ledger",
+                    link=key,
+                )
+                self._note_sent(session, key)
+            elif error == "not_opted_in" or error == "no_setup_verdict":
+                callog.log_action(
+                    session, name, "blocked_gate",
+                    "opt-in gate (session-setup verdict)", link=key,
+                    error=error,
+                )
+            elif error == "unknown_link":
+                callog.log_action(
+                    session, name, "blocked_ledger",
+                    "LINKS table — the key is not an approved link",
+                    link=key, error=error,
+                )
+                callog.file_field_report(
+                    session,
+                    "the caller asked for a link by text",
+                    f"the send tool was given a link key that is "
+                    f"not in the LINKS table: '{key}'",
+                    "no text was sent",
+                )
+            else:
+                callog.log_action(
+                    session, name, "error", "send path",
+                    link=key, error=error,
+                )
+                if error in ("feed_unreachable", "lookup_failed"):
+                    self._set_issue(
+                        session,
+                        "the committee-meeting feed could not be "
+                        "reached during this call",
+                    )
+                elif error == "bill_not_found":
+                    self._set_issue(
+                        session,
+                        "a bill the caller asked about has no live "
+                        "page at the Legislature",
+                    )
+                elif error == "no_meetings_listed":
+                    self._set_issue(
+                        session,
+                        "the dashboard feed lists no committee "
+                        "meetings for the caller's committee",
+                    )
+            return
+
+        if name == "notebook_query":
+            passages = parsed.get("passages")
+            if parsed.get("ok") and isinstance(passages, list) and passages:
+                callog.log_action(
+                    session, name, "executed", "notebook corpus",
+                    topic=parsed.get("topic", ""), passages=len(passages),
+                )
+                if (getattr(session, "issue", "") or "").startswith(
+                    "a question the notebook record does not cover"
+                ):
+                    session.issue = ""
+            elif parsed.get("ok"):
+                callog.log_action(
+                    session, name, "no_passages", "notebook corpus",
+                    topic=parsed.get("topic", ""), passages=0,
+                )
+                self._set_issue(
+                    session,
+                    "a question the notebook record does not cover "
+                    f"(topic {parsed.get('topic', '')})",
+                )
+            else:
+                callog.log_action(
+                    session, name, "error", "notebook corpus", error=error,
+                )
+            return
+
+        if name == "recall_caller_messages":
+            callog.log_action(
+                session, name,
+                "executed" if parsed.get("ok") else "error",
+                "opt-in gate (live check in phonemsg)",
+                opted_in=parsed.get("opted_in"), error=error,
+            )
+            return
+
+        # Everything else is a Google tool (calendar / Gmail /
+        # site search) via tools.execute_tool.
+        if parsed.get("ok"):
+            callog.log_action(session, name, "executed", "read-only tool")
+        else:
+            callog.log_action(
+                session, name, "error", "read-only tool", error=error,
+            )
+            if error == "google_not_connected":
+                self._set_issue(
+                    session,
+                    "the calendar and email tools are not "
+                    "connected on this line",
+                )
+
+    @staticmethod
+    def _note_sent(session, key):
+        """Record a ledger key as sent on this call (the state
+        the closing check reads). already_sent counts: the link
+        DID go out on this call, earlier."""
+        if not key:
+            return
+        sent = getattr(session, "sent_links", None)
+        if sent is None:
+            sent = session.sent_links = []
+        if key not in sent:
+            sent.append(key)
+
+    def _dispatch_tool(self, session, name, tool_input):
         """Dispatch one tool call. save_phone_message is handled by the
         mailbox module (it needs the session for the caller's number
         and works even while the Google tools are dark); everything

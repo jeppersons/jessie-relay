@@ -84,6 +84,27 @@ the session's call sid already holds a message with the same
 normalized text, the save returns the existing record with
 already_saved=True and writes nothing. Field reports are never
 treated as duplicates of a caller message (or vice versa).
+
+Dec 25, 2026 (brain 2026-12-25.3): the save LEDGER. The .1 guard
+keyed on exact normalized text, and Round 3's duplicate copies
+drifted in wording — pronouns cycled, a callback number dropped —
+so they slipped through as separate records. The ledger closes
+that, in code (spec Part B):
+- Same dictation, recognized by similarity (token-set Jaccard or
+  containment, the sweep's close-variant approach — see
+  _same_dictation): a repeat save on the same call returns
+  already_saved and writes nothing. One dictation, one record.
+- A CORRECTION is not a duplicate: when a repeat save for the
+  same dictation carries a different callback number, the ONE
+  record is updated in place — newest wording, corrected number,
+  same record id — and the result carries updated=True (plus
+  callback_corrected=True when an existing number was replaced).
+  The brain files the automatic field report for the correction.
+- A callback number that is the twin's OWN number is refused as
+  a callback (dropped, never stored): Round 3's in-02 copy stored
+  the twin's number as the callback, a record that could only
+  mislead. The caller's own number remains a fine callback —
+  "call me back at this number" is the normal case.
 """
 
 import json
@@ -123,7 +144,11 @@ TOOL_DEFINITIONS = [
             "Save a message for Steve Jepperson to Jessie's desk. Call "
             "this ONLY after the caller has told you their name and "
             "their message, you have repeated the message back, and the "
-            "caller has confirmed it is right. The result tells you "
+            "caller has confirmed it is right. One message per caller "
+            "per call: if the caller CORRECTS something after a save — "
+            "above all their callback number — call this again with "
+            "the corrected details and the same message; it updates "
+            "the one saved record rather than adding a second. The result tells you "
             "whether the message was actually saved: only if it says "
             "saved may you tell the caller Steve will get it. If it "
             "says it could not be saved, apologize, say the message "
@@ -211,6 +236,68 @@ def _normalized_message(text):
     return " ".join((text or "").split()).casefold()
 
 
+def _token_set(text):
+    return set(_normalized_message(text).split())
+
+
+def _same_dictation(existing_text, new_text):
+    """True when two message texts on one call are the SAME
+    dictation — the save ledger's duplicate test (brain
+    2026-12-25.3). Exact normalized equality, containment (one is
+    the other plus a clause — sweep.py's close-variant rule), or
+    token-set Jaccard >= 0.75: Round 3's drifted copies cycled a
+    pronoun or dropped a clause, which moves a token set only a
+    little, while a genuinely different second message from the
+    same caller shares almost no wording and stays a separate
+    record. Short texts need exactness — a two-word message has
+    no room to drift."""
+    a = _normalized_message(existing_text)
+    b = _normalized_message(new_text)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if len(a.split()) < 5 or len(b.split()) < 5:
+        return False
+    if a in b or b in a:
+        return True
+    ta, tb = _token_set(a), _token_set(b)
+    if not ta or not tb:
+        return False
+    return len(ta & tb) / len(ta | tb) >= 0.75
+
+
+def _rewrite_record(updated):
+    """Replace one stored record (matched by id) with `updated`,
+    in place: the JSONL store is append-only for new records, but
+    a correction must land on the ONE record the dictation made,
+    not spawn a second line (save ledger, brain 2026-12-25.3).
+    Returns True when the record was found and rewritten."""
+    path = store_path()
+    if not os.path.exists(path):
+        return False
+    lines = []
+    found = False
+    with open(path, encoding="utf-8") as fh:
+        for ln in fh:
+            stripped = ln.strip()
+            if stripped and not found:
+                try:
+                    parsed = json.loads(stripped)
+                except json.JSONDecodeError:
+                    parsed = None
+                if parsed is not None and parsed.get("id") == updated.get("id"):
+                    lines.append(json.dumps(updated) + "\n")
+                    found = True
+                    continue
+            lines.append(ln if ln.endswith("\n") else ln + "\n")
+    if not found:
+        return False
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.writelines(lines)
+    return True
+
+
 def save_message(session, caller_name, message, callback_number="", source="in-call-tool"):
     """Persist one confirmed phone message. Returns a result dict.
 
@@ -218,6 +305,15 @@ def save_message(session, caller_name, message, callback_number="", source="in-c
     when the conversational model invoked save_phone_message during
     the call, "end-of-call-sweep" when the deterministic sweep in
     sweep.py recovered it from the transcript after hang-up.
+
+    The save ledger (brain 2026-12-25.3, spec Part B): within one
+    call, one dictation makes one record. A repeat save of the
+    same dictation (recognized by similarity, not just exact
+    text) returns already_saved and writes nothing — UNLESS it
+    carries a different callback number, which is a correction:
+    the one record is updated in place and the result carries
+    updated=True (callback_corrected=True when an existing number
+    was replaced, callback_added=True when the record had none).
     """
     now_utc = datetime.now(timezone.utc)
     record = {
@@ -233,20 +329,53 @@ def save_message(session, caller_name, message, callback_number="", source="in-c
     }
     if not record["caller_name"] or not record["message"]:
         return {"ok": False, "error": "name_and_message_required"}
+    # Save integrity: the twin's own number is never a callback
+    # number. Round 3's in-02 duplicate stored it as one; a
+    # callback pointing at the twin's own line can only mislead
+    # Steve, so it is dropped here, in code, whoever supplied it.
+    twin_number = texting.canonical(getattr(session, "to_number", None) or "")
+    if record["callback_number"] and twin_number and (
+        texting.canonical(record["callback_number"]) == twin_number
+    ):
+        record["callback_number"] = ""
     if record["call_sid"]:
-        wanted = _normalized_message(record["message"])
         for existing in _read_all_records():
             if (
                 existing.get("call_sid") == record["call_sid"]
                 and existing.get("kind") != "field_report"
-                and _normalized_message(existing.get("message", "")) == wanted
+                and _same_dictation(existing.get("message", ""), record["message"])
             ):
+                old_callback = (existing.get("callback_number") or "").strip()
+                new_callback = record["callback_number"]
+                if not new_callback or new_callback == old_callback:
+                    return {
+                        "ok": True,
+                        "saved": True,
+                        "already_saved": True,
+                        "id": existing.get("id", ""),
+                        "sink": "already_saved",
+                    }
+                updated = dict(existing)
+                updated["message"] = record["message"]
+                updated["callback_number"] = new_callback
+                if record["caller_name"]:
+                    updated["caller_name"] = record["caller_name"]
+                updated["updates"] = int(existing.get("updates", 0)) + 1
+                updated["updated_ts"] = record["ts"]
+                if not _rewrite_record(updated):
+                    return {
+                        "ok": False,
+                        "error": "store_failed:update_target_missing",
+                    }
                 return {
                     "ok": True,
                     "saved": True,
-                    "already_saved": True,
+                    "updated": True,
+                    "callback_corrected": bool(old_callback),
+                    "callback_added": not old_callback,
+                    "previous_callback": old_callback,
                     "id": existing.get("id", ""),
-                    "sink": "already_saved",
+                    "sink": "updated_in_place",
                 }
     try:
         path = store_path()
@@ -339,6 +468,14 @@ def execute_save(session, tool_input):
             "it is on Jessie's desk once, and that is enough. Do "
             "NOT save it again; tell the caller Steve will get it "
             "word for word."
+        )
+    elif result.get("updated"):
+        result["note"] = (
+            "The caller's saved message was UPDATED in place — "
+            "there is still exactly one message from this call on "
+            "Jessie's desk, and the corrected version is the one "
+            "Steve will get. Tell the caller the correction is on "
+            "the message."
         )
     elif result.get("ok"):
         result["note"] = (

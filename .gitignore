@@ -4,3 +4,5 @@ __pycache__/
 phone-messages.jsonl
 optins.jsonl
 optin-checks.jsonl
+text-sends.jsonl
+call-log.jsonl
