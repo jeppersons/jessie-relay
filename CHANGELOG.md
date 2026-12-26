@@ -12,6 +12,82 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-25.3 — The save ledger, two new links, and the call logger
+**December 25, 2026 · commit `7338649`**
+
+- Why this round exists, in Steve's framing: the next test round is
+  not scripted. It is random real calls — the Tim Chambless and Iva
+  Williams beta deployment and whoever they bring with them — so
+  the capture has to be in the code BEFORE the calls happen,
+  because diagnosis after the fact depends on it.
+- Two new links join the table (thirty-seven → thirty-nine):
+  `comic` — Letters & Numbers, the comic book about how the twin
+  learned to listen, offered when a caller asks about the tests,
+  the film, or the story of the line — and `gravity_well` —
+  Mapping LLM Gravity, the Hundred Interviews film, which she
+  resolves from the names callers actually use: "the gravity
+  well," "the video explainer," "the 100 conversations." Both
+  pages also join her sanctioned spoken addresses. Her
+  instructions now also state Steve's two exceptions and their
+  limits: Steve may direct the MAIN desk to send either link to a
+  person not on the opt-in list; the exception is his, run from
+  his desk — the twin's own send path is unchanged (recipient
+  pinned to the caller, the setup verdict the only gate), and she
+  never offers the exception to a caller.
+- The save ledger (Round 3 findings 6 and 7). The .1 duplicate
+  guard keyed on exact normalized text; Round 3's copies drifted
+  in wording and slipped through. phonemsg.save_message now
+  recognizes the same dictation by similarity (containment or
+  token-set Jaccard, the sweep's close-variant approach): one
+  dictation, one record, blocked in code. A correction is not a
+  duplicate — a repeat save carrying a different callback number
+  UPDATES the one record in place (newest wording, corrected
+  number, same record id), and a callback number that is the
+  twin's own number is refused outright (Round 3's in-02 copy
+  stored it as one). Her instructions match: corrections are
+  re-saved deliberately and the tool's word is the truth about
+  what happened.
+- The state-aware close: Session now carries the call's send
+  ledger (sent_links, from the tool results) beside saved_messages,
+  and the closing line is checked against both in code on the
+  farewell turn. A closing that re-opens a completed save, or
+  claims a save or a send the ledger does not hold, is logged and
+  filed as an automatic field report at the moment it is spoken.
+- The call logger (new module callog.py; Dockerfile COPY updated
+  in the same change): every call writes its own diagnostic
+  record to call-log.jsonl beside the message store — the setup
+  verdict and its source, each turn as heard and as spoken, every
+  action attempted with its outcome and the rule that decided it
+  (executed / blocked by the gate / blocked by the ledger / no
+  passages / error), and every project address she speaks, with
+  the LINKS key it came from. Automatic field reports — filed by
+  code at the moment, into the message store in the sweep
+  reports' own shape — now cover: a duplicate send or save the
+  ledger blocked, a link key outside the table, a callback number
+  corrected mid-call, a spoken address not in the table, a
+  closing-state mismatch, and the issue report below. A garble
+  she could not resolve remains the end-of-call sweep's
+  field-report job, now joined by the logger's in-call issue
+  events.
+- The issue fallback (Steve's addition): when she hits an issue
+  mid-call — a question the record does not cover, a feed or tool
+  down — her instructions now say it as a rule: state plainly
+  what she cannot do, and ask the caller to leave a message for
+  Steve. In code, the first unresolved issue is tracked on the
+  session (notebook no-passages, feed unreachable, bill with no
+  live page, the Google tools dark); when a message is then
+  saved, the issue is filed as a field report linked to that
+  message, so Steve sees what the caller wanted and where she
+  ran out of road in the same breath.
+- Verified before the push: the full repo test suite plus new
+  ledger/logger tests, the Round 3 twenty-script regression
+  re-run against this code in the sandbox, smoke checks on the
+  new pieces, and a Dockerfile import simulation (only the
+  COPY-listed files, imported clean). Production stores were
+  never touched by any test run.
+
+---
+
 ## Brain 2026-12-25.2 — The bill-link pipe
 **December 25, 2026 · commit `1f90d231`**
 
