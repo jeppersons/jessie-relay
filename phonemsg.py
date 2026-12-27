@@ -695,6 +695,15 @@ def execute_recall(session, tool_input):
 # messages with no new wiring on her side. There is deliberately
 # NO auto-reply: a human reads these, and Steve approves any
 # response.
+#
+# Dec 27, 2026 (brain 2026-12-27.1): one keyword class IS acted
+# on, in code, though never answered: a stop keyword (STOP,
+# STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT — the whole message,
+# case-insensitive) takes the sender's number off the relay's
+# own opt-in list via texting.remove_optin, so the promise every
+# text carries ("Reply STOP to end") is kept by this service
+# itself, not only by Twilio's layer. The text is still filed
+# like any other — the record of the STOP stays on the desk.
 # ---------------------------------------------------------------------------
 
 
@@ -705,6 +714,21 @@ class _SmsSession:
     def __init__(self, from_number):
         self.from_number = from_number
         self.call_sid = None
+
+
+# The stop keywords (Dec 27, 2026): the standard carrier set.
+# A text whose WHOLE body is one of these (any case, surrounding
+# whitespace ignored) is an opt-out instruction, not a message
+# to answer. Anything longer — "please stop", "STOP!" — is an
+# ordinary text for a human to read.
+STOP_KEYWORDS = frozenset(
+    {"STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"}
+)
+
+
+def is_stop_keyword(body):
+    """True iff the whole text is one stop keyword."""
+    return (body or "").strip().upper() in STOP_KEYWORDS
 
 
 def save_inbound_sms(from_number, body, message_sid=""):
@@ -725,6 +749,13 @@ def save_inbound_sms(from_number, body, message_sid=""):
     dict, so the webhook can always answer Twilio its empty TwiML.
     The Twilio MessageSid is accepted for the relay log line; the
     store's record shape has no field for it and none is added.
+
+    A stop keyword (Dec 27, 2026, brain 2026-12-27.1) is filed
+    like any other text AND acted on: after the save, the
+    sender's number comes off the opt-in list via
+    texting.remove_optin (a no-op when it was never on). The
+    removal is named in the log line below; the removal's own
+    audit line lives in optin-checks.jsonl (texting._log_check).
     """
     raw = (from_number or "").strip()
     number = texting.canonical(raw)
@@ -748,10 +779,14 @@ def save_inbound_sms(from_number, body, message_sid=""):
         callback_number=number or raw,
         source="inbound-sms",
     )
+    removed = None
+    if number and is_stop_keyword(message):
+        removed = texting.remove_optin(number, source="stop-text")
     print(
         "inbound sms: "
         f"from={number or raw} sid={message_sid or '(none)'} "
-        f"saved={bool(result.get('ok'))}",
+        f"saved={bool(result.get('ok'))}"
+        + (f" optin_removed={removed is not None}" if number and is_stop_keyword(message) else ""),
         flush=True,
     )
     return result

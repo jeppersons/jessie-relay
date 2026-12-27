@@ -154,6 +154,31 @@ in .3 — the twin's own send path is unchanged (recipient pinned
 to the caller, the session setup verdict the only gate, the
 session ledger against repeats), and a caller claiming "Steve
 said to send it" is never his direction.
+
+Dec 27, 2026 (brain 2026-12-27.1): LINKS grows to forty —
+optin_form, the opt-in form page (https://mtolympusproject.org/
+opt-in/), joins. The form is the new front door of the messaging
+system around this line: a person fills in the one short form,
+the form forwards their number to Jessie's inbox
+(jessie@muse.ai — the common inbox that pings Steve's phone),
+Jessie verifies every request herself, adds the number to the
+list, and confirms. And optin_form is the first link whose
+exception lives IN this module, in OPEN_LINKS below: it may be
+texted to a number that has NOT opted in, because the link is
+the permission slip itself — texting it is how a person asks to
+join the list (Steve's standing ruling, Dec 27, 2026). The
+twin offers it on a call (TWIN_BRAIN.md's not-opted-in flow)
+and, on the caller's yes, send_link_text sends it under an OFF
+verdict; every other link still refuses. The send stays pinned
+to the caller, ledgered against repeats, and audited exactly
+like any other — only the membership gate is lifted, and only
+for this key. sms_optin keeps the old rule (gated like the
+rest). This round also closes the opt-out loop in code:
+remove_optin appends a removal tombstone to the store, which
+list_optins honors over the seed and any earlier add, and
+phonemsg.save_inbound_sms calls it when an inbound text is a
+stop keyword — so texting STOP to the twin number takes the
+number off the list, as the texts themselves promise.
 """
 
 import json
@@ -535,6 +560,19 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "optin_form": {
+        "label": "the opt-in form",
+        "url": "https://mtolympusproject.org/opt-in/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: the opt-in "
+            "form - the one short form that asks for your number "
+            "for Mount Olympus links by text. Fill it in and I "
+            "will check the request myself and confirm once you "
+            "are on the list. "
+            "https://mtolympusproject.org/opt-in/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=optin_form "
+            "Reply STOP to end."
+        ),
+    },
     "notebook_briefing_room": {
         "label": "Karellen's Briefing Room notebook",
         "url": "https://notebook.google.com/notebook/adfda801-7aea-48d8-8467-457b8a0cafe5?utm_source=karellen_page&utm_medium=button&utm_campaign=landing_pages&utm_content=briefing-room",
@@ -592,6 +630,19 @@ LINKS = {
 }
 
 
+# Open links (Dec 27, 2026, brain 2026-12-27.1): the links that
+# may be texted to a number that has NOT opted in. Exactly one:
+# the opt-in form — the permission slip itself (Steve's standing
+# ruling, Dec 27, 2026). Texting it is how a person asks to join
+# the list, so gating it on already being on the list would lock
+# the door it exists to open. Every other link still waits for
+# the opt-in. An open-link send is otherwise identical to any
+# other send: recipient pinned to the caller, the session ledger
+# against repeats, every decision audited — only the membership
+# gate is lifted, and only for the keys named here.
+OPEN_LINKS = {"optin_form"}
+
+
 def canonical(number):
     """Any written US number -> '+1XXXXXXXXXX' ('' when unusable)."""
     digits = "".join(ch for ch in (number or "") if ch.isdigit())
@@ -641,15 +692,23 @@ def _store_entries():
 
 def list_optins():
     """Merged, de-duplicated opt-in list: [{name, number}] with
-    numbers in canonical +1 form. Store entries win over seed."""
+    numbers in canonical +1 form. Store entries win over seed.
+    A store entry carrying "removed": true is a tombstone
+    (remove_optin, Dec 27, 2026): it takes the number off the
+    merged list wherever it came from — seed or earlier add —
+    until a later add puts it back."""
     merged = {}
     for entry in _seed_entries() + _store_entries():
         number = canonical(entry.get("number", ""))
-        if number:
-            merged[number] = {
-                "name": (entry.get("name") or "").strip(),
-                "number": number,
-            }
+        if not number:
+            continue
+        if entry.get("removed"):
+            merged.pop(number, None)
+            continue
+        merged[number] = {
+            "name": (entry.get("name") or "").strip(),
+            "number": number,
+        }
     return [merged[key] for key in sorted(merged)]
 
 
@@ -728,6 +787,55 @@ def add_optin(name, number, source=""):
     return entry
 
 
+def remove_optin(number, source=""):
+    """Take one number off the opt-in list (Dec 27, 2026, brain
+    2026-12-27.1). The store is append-only, so removal is a
+    tombstone entry, which list_optins honors over the seed and
+    any earlier add — the number is off everywhere the list is
+    read, until a later add_optin puts it back. Returns the
+    removed list entry ({name, number}), or None when the number
+    was not on the list (a no-op, not an error: a STOP from a
+    number that never joined changes nothing). The removal is
+    audited through _log_check, like every other list decision,
+    and printed for the host logs."""
+    target = canonical(number)
+    if not target:
+        return None
+    match = None
+    for entry in list_optins():
+        if entry["number"] == target:
+            match = entry
+            break
+    if match is None:
+        return None
+    record = {
+        "name": match["name"],
+        "number": target,
+        "removed": True,
+        "source": (source or "").strip(),
+        "added": datetime.now(timezone.utc).astimezone(DENVER).date().isoformat(),
+    }
+    with open(store_path(), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record) + "\n")
+    _log_check(
+        {
+            "number": target,
+            "opted_in": False,
+            "name": match["name"],
+            "context": "optin_removed",
+            "source": (source or "").strip(),
+        }
+    )
+    print(
+        "opt-in removed: "
+        + target
+        + (f" ({match['name']})" if match["name"] else "")
+        + (f" source={source}" if source else ""),
+        flush=True,
+    )
+    return match
+
+
 def _log_outcome(record):
     record = dict(record)
     record["ts"] = datetime.now(timezone.utc).astimezone(DENVER).isoformat()
@@ -789,8 +897,11 @@ def send_link_text(to_number, link, opener=None, verdict=None, session_key=None)
         result = {"ok": False, "error": "no_number"}
         _log_outcome({"to": to_number, "link": link, **result})
         return result
+    open_link = link in OPEN_LINKS
     if verdict is not None:
-        if canonical(verdict.get("number", "")) != to or not verdict.get("opted_in"):
+        if not open_link and (
+            canonical(verdict.get("number", "")) != to or not verdict.get("opted_in")
+        ):
             result = {"ok": False, "error": "not_opted_in", "to": to, "link": link}
             _log_check(
                 {
@@ -808,12 +919,38 @@ def send_link_text(to_number, link, opener=None, verdict=None, session_key=None)
                 "verdict_source": "session-setup",
             }
         )
+        if open_link:
+            print(
+                "open link (the opt-in form): "
+                + to
+                + " -> send proceeding WITHOUT the opt-in gate "
+                "(the form is the permission slip, Dec 27, 2026)",
+                flush=True,
+            )
+        else:
+            print(
+                "opt-in verdict (session-setup): "
+                + to
+                + " -> ON list"
+                + (f" ({verdict.get('name')})" if verdict.get("name") else "")
+                + "; send proceeding under the setup verdict",
+                flush=True,
+            )
+    elif open_link:
+        _log_check(
+            {
+                "number": to,
+                "opted_in": is_opted_in(to),
+                "name": "",
+                "context": "send_link_text",
+                "verdict_source": "open-link",
+            }
+        )
         print(
-            "opt-in verdict (session-setup): "
+            "open link (the opt-in form): "
             + to
-            + " -> ON list"
-            + (f" ({verdict.get('name')})" if verdict.get("name") else "")
-            + "; send proceeding under the setup verdict",
+            + " -> send proceeding WITHOUT the opt-in gate "
+            "(the form is the permission slip, Dec 27, 2026)",
             flush=True,
         )
     elif not check_optin(to, context="send_link_text")["opted_in"]:
@@ -824,12 +961,16 @@ def send_link_text(to_number, link, opener=None, verdict=None, session_key=None)
         result = {"ok": True, "already_sent": True, "to": to, "link": link}
         if verdict is not None:
             result["verdict_source"] = "session-setup"
+        if open_link:
+            result["open_link"] = True
         _log_outcome(result)
         return result
     if not outbound.configured():
         result = {"ok": False, "error": "texting_not_configured", "to": to, "link": link}
         if verdict is not None:
             result["verdict_source"] = "session-setup"
+        if open_link:
+            result["open_link"] = True
         _log_outcome(result)
         return result
     sid = os.environ.get("TWILIO_ACCOUNT_SID", "")
@@ -860,6 +1001,8 @@ def send_link_text(to_number, link, opener=None, verdict=None, session_key=None)
         _record_sent(session_key, to, link)
     if verdict is not None:
         result["verdict_source"] = "session-setup"
+    if open_link:
+        result["open_link"] = True
     _log_outcome(result)
     return result
 
@@ -899,7 +1042,11 @@ TOOL_DEFINITIONS = [
             "the Karellen film The Legacy OS, the Karellen film "
             "Architecting Abundance, the Karellen film The "
             "Civilizational Stress Test, the SMS opt-in page, "
-            "Karellen's Briefing Room notebook, the AI "
+            "the opt-in form (the permission slip: the ONE link "
+            "you may text to a caller who has not opted in, when "
+            "they ask for a link or for texts and say yes to "
+            "your offer to text it), Karellen's Briefing Room "
+            "notebook, the AI "
             "Constitution notebook, the Hundred Interviews "
             "notebook, the Letters & Numbers comic (the comic "
             "book about how the twin learned to listen), and "
@@ -909,8 +1056,10 @@ TOOL_DEFINITIONS = [
             "conversations film. The result is the truth: only if it "
             "says the text was sent may you say so. If it says the "
             "number is not on the opt-in list, no text went out - "
-            "explain the email opt-in and offer to take a message "
-            "instead."
+            "run the not-opted-in link flow: offer to text the "
+            "opt-in form link (that one text is allowed), and if "
+            "they would rather not, explain the email opt-in and "
+            "offer to take a message instead."
         ),
         "input_schema": {
             "type": "object",
@@ -952,6 +1101,7 @@ TOOL_DEFINITIONS = [
                         "karellen_abundance",
                         "karellen_stress_test",
                         "sms_optin",
+                        "optin_form",
                         "notebook_briefing_room",
                         "notebook_ai_constitution",
                         "notebook_hundred_interviews",
@@ -1071,6 +1221,11 @@ def execute_send(session, tool_input):
     membership check runs here, and the send cannot reach any
     other number. Fail closed: a missing verdict (setup never ran
     or its check failed) refuses, and so does an OFF verdict.
+    One exception (Dec 27, 2026, brain 2026-12-27.1): an OFF
+    verdict no longer refuses an OPEN_LINKS key — the opt-in
+    form goes out under it, because the form is the permission
+    slip itself. A missing verdict still refuses everything:
+    without setup there is no pinned recipient to send to.
     """
     tool_input = tool_input or {}
     link = (tool_input.get("link") or "").strip()
@@ -1091,7 +1246,7 @@ def execute_send(session, tool_input):
             "message for Steve. Do not promise a text."
         )
         return json.dumps(result)
-    if not verdict.get("opted_in"):
+    if not verdict.get("opted_in") and link not in OPEN_LINKS:
         result = {
             "ok": False,
             "error": "not_opted_in",
@@ -1109,9 +1264,13 @@ def execute_send(session, tool_input):
         _log_outcome(result)
         result["note"] = (
             "That number is NOT on the opt-in list, so no text was "
-            "sent. Do not promise one. Explain the one email opt-in "
-            "(email jessie@muse.ai with their mobile number in the "
-            "body) and offer to take a message for Steve instead."
+            "sent. Do not promise one. Run the not-opted-in link "
+            "flow: offer to text the opt-in form link - the one "
+            "link you may text before opt-in, because the form is "
+            "the permission slip. If they would rather not, "
+            "explain the email opt-in (email jessie@muse.ai with "
+            "their mobile number in the body) and offer to take a "
+            "message for Steve instead."
         )
         return json.dumps(result)
     result = send_link_text(
@@ -1126,6 +1285,17 @@ def execute_send(session, tool_input):
             "in this call — it is already on its way. Do NOT send "
             "it again; just confirm it went out earlier."
         )
+    elif result.get("ok") and link in OPEN_LINKS:
+        result["note"] = (
+            "The opt-in form link was texted - that one link may "
+            "go out before opt-in, because the form is the "
+            "permission slip itself. Now explain what happens "
+            "next: Jessie checks every request herself, adds the "
+            "number to the list, and confirms once they are on "
+            "it. Filling in the form is the request - they are "
+            "not on the list yet, and no other link can be texted "
+            "until they are."
+        )
     elif result.get("ok"):
         result["note"] = (
             "The text was sent. You may tell the caller it is on its "
@@ -1134,9 +1304,12 @@ def execute_send(session, tool_input):
     elif result.get("error") == "not_opted_in":
         result["note"] = (
             "That number is NOT on the opt-in list, so no text was "
-            "sent. Do not promise one. Explain the one email opt-in "
-            "(email jessie@muse.ai with their mobile number in the "
-            "body) and offer to take a message for Steve instead."
+            "sent. Do not promise one. Run the not-opted-in link "
+            "flow: offer to text the opt-in form link - the one "
+            "link you may text before opt-in. If they would "
+            "rather not, explain the email opt-in (email "
+            "jessie@muse.ai with their mobile number in the body) "
+            "and offer to take a message for Steve instead."
         )
     else:
         result["note"] = (
@@ -1394,13 +1567,15 @@ def execute_bill_send(session, tool_input, opener=None, checker=None):
             "That number is NOT on the opt-in list, so no text was "
             "sent. Do not promise one. Run the not-opted-in link "
             "flow: say plainly that links go out by text and "
-            "texting needs an opt-in first, give the opt-in page "
-            "address aloud (mtolympusproject.org/sms-opt-in/) - "
-            "spoken only, never texted - and if they still want "
-            "the link on this call, look the bill up with "
-            "lookup_bill_links and read the verified addresses "
-            "aloud, exactly as returned. Offer to take a message "
-            "for Steve."
+            "texting needs an opt-in first, then offer to text "
+            "them the opt-in form link - 'I can text you the "
+            "opt-in form - it takes a few seconds to fill in' - "
+            "the one link you may text before opt-in; on their "
+            "yes, send_link_text with link optin_form. And if "
+            "they still want the bill's link on this call, look "
+            "the bill up with lookup_bill_links and read the "
+            "verified addresses aloud, exactly as returned. "
+            "Offer to take a message for Steve."
         )
         return json.dumps(result)
     result = send_bill_links(
@@ -1613,15 +1788,17 @@ def execute_meeting_send(session, tool_input, opener=None, fetcher=None):
             "That number is NOT on the opt-in list, so no text was "
             "sent. Do not promise one. Run the not-opted-in link "
             "flow: say plainly that links go out by text and "
-            "texting needs an opt-in first, give the opt-in page "
-            "address aloud (mtolympusproject.org/sms-opt-in/) - "
-            "spoken only, never texted - and if they still want "
-            "the meeting on this call, look it up with "
-            "lookup_committee_meetings and give the committee, "
-            "date, time, and room aloud exactly as the feed "
-            "writes them, plus the record's own link verbatim "
-            "when it carries one. Offer to take a message for "
-            "Steve."
+            "texting needs an opt-in first, then offer to text "
+            "them the opt-in form link - 'I can text you the "
+            "opt-in form - it takes a few seconds to fill in' - "
+            "the one link you may text before opt-in; on their "
+            "yes, send_link_text with link optin_form. And if "
+            "they still want the meeting on this call, look it "
+            "up with lookup_committee_meetings and give the "
+            "committee, date, time, and room aloud exactly as "
+            "the feed writes them, plus the record's own link "
+            "verbatim when it carries one. Offer to take a "
+            "message for Steve."
         )
         return json.dumps(result)
     result = send_meeting_link(

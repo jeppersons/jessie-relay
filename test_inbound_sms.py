@@ -14,12 +14,19 @@ TestClient and the stores are temp files. Proves:
 4. POST /sms (tac_app, the production entrypoint) answers 200
    with an EMPTY TwiML <Response></Response> — no <Message>, no
    auto-reply — and the text lands in the store.
-5. A STOP body gets the same empty TwiML: the handler does not
-   intercept keywords; Twilio's own opt-out layer is unchanged.
+5. A STOP body gets the same empty TwiML: keywords are never
+   ANSWERED; Twilio's own opt-out layer is unchanged.
 6. The saved texts appear in GET /messages (the main Jessie's
    poll), newest first, with source="inbound-sms".
 7. app.py (rollback entrypoint) exposes the same route with the
    same behavior.
+8. STOP removes the opt-in (Dec 27, 2026, brain 2026-12-27.1):
+   a whole-message stop keyword, any case, takes the sender's
+   number off the relay opt-in list in code (texting.
+   remove_optin, honored by is_opted_in / list_optins — the
+   same store the /optins endpoints read); an ordinary text
+   does not; a STOP from a never-listed number is a harmless
+   no-op; a removed number can be re-added.
 """
 
 import json
@@ -196,6 +203,37 @@ if legacy_app is not None:
         resp.text[:120],
     )
     check("app.py route filed the text", len(records()) == before + 1)
+
+# -- 8. STOP takes the number off the relay opt-in list ---------------
+import texting  # noqa: E402
+
+texting.add_optin("Stop Test", "+15557654321", source="test")
+check("stop-test number starts opted in", texting.is_opted_in("+15557654321"))
+result = phonemsg.save_inbound_sms(
+    "+15557654321", "Running late, sorry", "SMtest0101"
+)
+check("ordinary text saves", result.get("ok") is True, str(result))
+check("ordinary text keeps the opt-in", texting.is_opted_in("+15557654321"))
+result = phonemsg.save_inbound_sms("+15557654321", "stop", "SMtest0102")
+check("lowercase stop saves as a record", result.get("ok") is True, str(result))
+check("lowercase stop removed the opt-in", not texting.is_opted_in("+15557654321"))
+texting.add_optin("Stop Test", "+15557654321", source="test")
+check("number can be re-added after a stop", texting.is_opted_in("+15557654321"))
+result = phonemsg.save_inbound_sms("+15557654321", "UNSUBSCRIBE", "SMtest0103")
+check("UNSUBSCRIBE saves as a record", result.get("ok") is True, str(result))
+check("UNSUBSCRIBE removed the opt-in", not texting.is_opted_in("+15557654321"))
+texting.add_optin("Stop Test", "+15557654321", source="test")
+result = phonemsg.save_inbound_sms(
+    "+15557654321", "please stop texting me", "SMtest0104"
+)
+check("a sentence containing stop saves", result.get("ok") is True, str(result))
+check(
+    "a sentence is not a keyword — opt-in untouched",
+    texting.is_opted_in("+15557654321"),
+)
+result = phonemsg.save_inbound_sms("+15559990000", "STOP", "SMtest0105")
+check("stop from a never-listed number still saves", result.get("ok") is True, str(result))
+check("never-listed number stays unlisted", not texting.is_opted_in("+15559990000"))
 
 print()
 if FAILURES:

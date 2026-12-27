@@ -391,10 +391,15 @@ async def inbound_sms(request: Request):
     and TAC's signature validation covers TAC's routes only, not
     these ops routes — the same posture as the rest of this
     surface. The worst a spoofed POST can do is file a junk
-    record a human will read. STOP / START / HELP are NOT
-    intercepted here: Twilio's own opt-out handling at its layer
-    is unchanged, and outbound sends to an opted-out number stay
-    blocked there regardless of what lands in the store.
+    record a human will read. STOP / START / HELP are never
+    ANSWERED here — the empty TwiML is the whole reply — and
+    Twilio's own opt-out handling at its layer is unchanged;
+    outbound sends to an opted-out number stay blocked there
+    regardless of what lands in the store. One addition (Dec 27,
+    2026, brain 2026-12-27.1): a stop keyword is also acted on
+    inside phonemsg.save_inbound_sms, which takes the sender's
+    number off the relay's OWN opt-in list (texting.
+    remove_optin), so the list and Twilio's layer agree.
     """
     params = {}
     try:

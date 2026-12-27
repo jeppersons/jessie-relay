@@ -423,6 +423,21 @@ numbers on the **opt-in list**, and consent is enforced in code
   **again inside `send_link_text`** at the moment of sending, before
   any network call. The model can ask for a text; it cannot grant
   one.
+- **The opt-in form (added Dec 27, 2026, brain 2026-12-27.1):**
+  there is now a second door into the same desk — the short form
+  at https://mtolympusproject.org/opt-in/. The form forwards the
+  person's number to the same inbox (jessie@muse.ai), which
+  pings Steve's phone; Jessie verifies every request herself,
+  adds the number to the list, and confirms. So the twin can
+  offer a caller who has not opted in to text them the form
+  link itself — the permission slip: it is the one link
+  (`optin_form`, in `texting.OPEN_LINKS`) the send path will
+  text without an opt-in, because texting it is how a person
+  asks to join the list. Every other link still refuses. And
+  the loop closes on the way out: texting STOP (or STOPALL,
+  UNSUBSCRIBE, CANCEL, END, QUIT) to the twin's number takes
+  the number off the list in code (`texting.remove_optin`,
+  called from the inbound SMS door in `phonemsg.py`).
 - **Current state:** the list holds **one entry** — Steve himself,
   backed by five consent emails from his three addresses (see
   `OPTINS.md`).

@@ -169,8 +169,11 @@ async def inbound_sms(request: Request):
     human reads these and Steve approves any response. The empty
     TwiML is returned even when the save fails (logged), so
     Twilio does not retry and double-file. No token check (Twilio
-    cannot present one); STOP / START / HELP are not intercepted
-    — Twilio's own opt-out handling at its layer is unchanged.
+    cannot present one); STOP / START / HELP are never answered
+    — Twilio's own opt-out handling at its layer is unchanged —
+    and since Dec 27, 2026 (brain 2026-12-27.1) a stop keyword
+    also takes the sender's number off the relay's own opt-in
+    list, inside phonemsg.save_inbound_sms (texting.remove_optin).
     """
     params = {}
     try:

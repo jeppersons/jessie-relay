@@ -18,9 +18,10 @@ Proves:
    dialed number), and the brain's system prompt states the verdict
    as a fact for both a listed and an unlisted caller.
 7. The approved link set is pinned (Dec 20, 2026 build; extended
-   Dec 22 and Dec 23, 2026, and Dec 25, 2026 — twice, the second
-   time for brain 2026-12-25.3's comic and gravity_well): LINKS holds
-   exactly the thirty-nine approved links, and the
+   Dec 22 and Dec 23, 2026, Dec 25, 2026 — twice, the second
+   time for brain 2026-12-25.3's comic and gravity_well — and
+   Dec 27, 2026 for brain 2026-12-27.1's optin_form): LINKS holds
+   exactly the forty approved links, and the
    send_link_text tool definition's link enum matches LINKS key
    for key — the two gates on the same list can never drift
    apart silently.
@@ -57,6 +58,15 @@ Proves:
     type, including the opt-in page's own key. Twilio stubbed;
     the bill live-check and the feed fetch stubbed through the
     tools module.
+13. The permission slip (Dec 27, 2026, brain 2026-12-27.1):
+    optin_form — the opt-in form page — and ONLY optin_form may
+    be texted to a number that has NOT opted in (Steve's standing
+    ruling: the form link is the permission slip itself). Proven
+    direct (no verdict) and through execute_send under an OFF
+    session verdict, while the same stranger asking for any
+    other link — sms_optin included — is still refused with no
+    network attempt. This supersedes the Dec 25 wall for this
+    one key; section 12's sms_optin assertions stand unchanged.
 """
 
 import json
@@ -194,9 +204,10 @@ def main():
     # 7. the approved link set is pinned (Dec 20, 2026 build;
     # dashboard added Dec 22, seven notebook landing pages added
     # Dec 23, fifteen links added and episode20 retired Dec 25,
-    # comic and gravity_well added Dec 25 for brain 2026-12-25.3):
+    # comic and gravity_well added Dec 25 for brain 2026-12-25.3,
+    # optin_form added Dec 27 for brain 2026-12-27.1):
     # LINKS and the tool enum are two gates on the same list and
-    # must agree exactly — thirty-nine links, no more, no fewer.
+    # must agree exactly — forty links, no more, no fewer.
     expected_links = {
         "front_door", "bottle", "website", "meet_jessie", "briefing",
         "briefing_report", "briefing_quiz", "briefing_tracker",
@@ -207,6 +218,7 @@ def main():
         "ada", "plato", "karellen_intro", "karellen_nvidia",
         "karellen_extraction", "davos_pdf", "karellen_legacy_os",
         "karellen_abundance", "karellen_stress_test", "sms_optin",
+        "optin_form",
         "notebook_briefing_room", "notebook_ai_constitution",
         "notebook_hundred_interviews", "comic", "gravity_well",
     }
@@ -215,8 +227,8 @@ def main():
         t for t in texting.TOOL_DEFINITIONS if t["name"] == "send_link_text"
     )
     enum = tool["input_schema"]["properties"]["link"]["enum"]
-    assert set(enum) == expected_links and len(enum) == 39, enum
-    print("7. approved link set pinned: 39 links, LINKS == tool enum OK")
+    assert set(enum) == expected_links and len(enum) == 40, enum
+    print("7. approved link set pinned: 40 links, LINKS == tool enum OK")
 
     # 8. the single-verdict send path (Dec 24, 2026): the tool's
     # recipient is pinned to the session's setup verdict, that
@@ -583,8 +595,12 @@ def main():
 
     # The wall, for EVERY link type (Steve's follow-up, Dec 25,
     # 2026): the send path itself refuses a non-opted-in recipient
-    # — including the opt-in page's own key. The opt-in page is
-    # SPOKEN to a non-opted-in caller, never texted.
+    # — including the SMS opt-in page's own key. sms_optin is
+    # still SPOKEN to a non-opted-in caller, never texted. (Dec
+    # 27, 2026: the wall gains exactly one keyhole — optin_form,
+    # the NEW form page, textable before opt-in as the permission
+    # slip. That is section 13, below; it does not loosen this
+    # key.)
     out = json.loads(texting.execute_send(sess12_off, {"link": "sms_optin"}))
     assert out["ok"] is False and out["error"] == "not_opted_in", out
     out = texting.send_link_text("+18015550142", "sms_optin", opener=boom12)
@@ -599,14 +615,13 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-26.1",
+        "INSTRUCTION VERSION: 2026-12-27.1",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
         "never substitute a table link",
         "you need to opt in",
         "Reading is the fallback delivery, not the first move",
-        "spoken only: you never text the opt-in page",
         "no agenda is posted yet",
         "PLAY-toh",
         "too-ILL-uh",
@@ -618,6 +633,17 @@ def main():
         "do not re-verify with the caller",
         "three or four exchanges, no more",
         "There is no limit on the work itself",
+        # Brain pins for 2026-12-27.1: the offer rule (the twin
+        # offers to text the opt-in form to a caller who has not
+        # opted in), the permission slip, and STOP in code. The
+        # Dec 25 pin "spoken only: you never text the opt-in
+        # page" is retired by Steve's Dec 27 ruling — for the
+        # form link only; sms_optin stays spoken (section 12).
+        "I can text you the opt-in form — it takes a few seconds to fill in",
+        "the permission slip itself",
+        "Jessie checks every request herself, adds the number to the list, and confirms",
+        "the number comes off the list in code, right away",
+        "mtolympusproject.org/opt-in/",
     ):
         assert pin in brain_text12, pin
     tool_names12 = {t["name"] for t in texting.TOOL_DEFINITIONS}
@@ -629,6 +655,59 @@ def main():
     print("12. lookup->send pipe: verified bill + feed meeting links "
           "text under the session verdict; the wall holds for every "
           "link type; brain pins OK")
+
+    # 13. The permission slip (Dec 27, 2026, brain 2026-12-27.1):
+    # optin_form — and ONLY optin_form — may be texted to a number
+    # that has NOT opted in. Proven direct (no verdict), through
+    # execute_send under an OFF session verdict, and paired: the
+    # same stranger asking for any other link is still refused
+    # with no network attempt.
+    assert texting.OPEN_LINKS == {"optin_form"}, texting.OPEN_LINKS
+    posts13 = []
+
+    class _Resp13:
+        def read(self):
+            return json.dumps({"sid": "SM-form-slip"}).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def opener13(req, timeout=30):
+        posts13.append(req)
+        return _Resp13()
+
+    out = texting.send_link_text("+18015550142", "optin_form", opener=opener13)
+    assert out["ok"] is True and out["to"] == "+18015550142", out
+    assert out.get("open_link") is True, out
+    assert len(posts13) == 1, posts13
+    form13 = urllib.parse.parse_qs(posts13[0].data.decode())
+    assert form13["To"] == ["+18015550142"], form13
+    assert "mtolympusproject.org/opt-in/" in form13["Body"][0], form13
+    out = texting.send_link_text("+18015550142", "front_door", opener=boom12)
+    assert out["ok"] is False and out["error"] == "not_opted_in", out
+
+    real_urlopen13 = urllib.request.urlopen
+    urllib.request.urlopen = opener13
+    try:
+        out = json.loads(
+            texting.execute_send(sess12_off, {"link": "optin_form"})
+        )
+        assert out["ok"] is True and out["to"] == "+18015559999", out
+        assert "permission slip" in out["note"], out
+        assert len(posts13) == 2, posts13
+        out = json.loads(
+            texting.execute_send(sess12_off, {"link": "front_door"})
+        )
+        assert out["ok"] is False and out["error"] == "not_opted_in", out
+        assert len(posts13) == 2, posts13
+    finally:
+        urllib.request.urlopen = real_urlopen13
+    print("13. permission slip: optin_form texts to a non-opted-in "
+          "number, direct and under an OFF verdict; every other "
+          "link still refuses")
 
     print("ALL TEXTING TESTS PASSED")
 
