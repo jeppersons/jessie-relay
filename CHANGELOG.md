@@ -12,6 +12,57 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-27.1 — The permission slip: the opt-in form joins the line
+**December 27, 2026 · commit `4453cfc`**
+
+- Why this round exists, in plain terms: the line is gaining a
+  small messaging system around an opt-in form, and this version
+  wires the twin into it. The form lives on the project website
+  (https://mtolympusproject.org/opt-in/): a person fills in the
+  one short form, the form forwards their number to a common
+  email inbox — Jessie's, at jessie@muse.ai — and that inbox
+  pings Steve's phone. Jessie verifies every request herself,
+  adds the number to the opt-in list, and sends a confirmation.
+  Until this round, the twin could only talk about that door;
+  now she can hand it to a caller.
+- The offer rule. When a caller who is NOT on the opt-in list
+  asks for a link or for texts, the twin now offers to text
+  them the opt-in form link — "I can text you the opt-in form —
+  it takes a few seconds to fill in" — and, on their yes, sends
+  that link and no other, then explains that Jessie verifies
+  each request and confirms once they're on the list. A caller
+  already on the list hears no offer; nothing about their calls
+  changes.
+- The permission slip, in code. The form link joins the link
+  table as `optin_form` (the table grows to forty) and is the
+  one entry in a new set, `texting.OPEN_LINKS`: the send path
+  will text it to a number that has not opted in, because the
+  link IS the permission slip — texting it is how a person asks
+  to join the list. It is the first exception wired into
+  `texting.py` itself; Steve's four exceptions (comic, gravity
+  well, series page, dashboard) still live in his word to the
+  main desk, exactly as before. Every other link still refuses
+  a non-opted-in number — `sms_optin` included — and the form
+  send stays pinned to the caller, once per call, audited like
+  any other. This supersedes the Christmas Day wall ("the
+  opt-in page is spoken, never texted") for the form link only,
+  on Steve's Dec 27 ruling; the spoken address remains the
+  fallback for callers who would rather not be texted.
+- STOP now works in code, not just at the carrier. Texting
+  STOP — or STOPALL, UNSUBSCRIBE, CANCEL, END, or QUIT — to the
+  twin's number takes the sender's number off the relay's own
+  opt-in list (`texting.remove_optin`, a tombstone the list
+  reader honors over seed and adds alike; called from the
+  inbound SMS door). The text is still filed on the desk and
+  never auto-answered, and Twilio's own opt-out layer is
+  unchanged — now the two agree.
+- One-action deploy. The repo gains `PULL-TEST-DEPLOY.cmd`:
+  double-click it in the checkout and it pulls from GitHub,
+  runs the three gate tests (finding Python the usual way), and
+  deploys with flyctl — stopping cold if any step fails. It is
+  the script Steve asked for on Dec 26, when the spelled-out
+  commands were, in his words, painful as hell.
+
 ## Brain 2026-12-26.1 — Four exceptions, checks on a schedule, and the exchanges rule
 **December 26, 2026 · commit `f04de39`**
 
