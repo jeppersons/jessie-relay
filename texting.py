@@ -179,6 +179,20 @@ list_optins honors over the seed and any earlier add, and
 phonemsg.save_inbound_sms calls it when an inbound text is a
 stop keyword — so texting STOP to the twin number takes the
 number off the list, as the texts themselves promise.
+
+Dec 28, 2026 (brain 2026-12-28.1): LINKS grows to forty-one —
+welcome, the Welcome Aboard page (https://mtolympusproject.org/
+welcome/), joins the table, and joins optin_form in OPEN_LINKS
+below: it may be texted to a number that has NOT opted in
+(Steve's direction, Dec 28, 2026 — the welcome link is an open
+link, in the permission-slip class). The page stays
+unpromoted: nothing in the twin's instructions offers it or
+names it; it goes out only when a caller asks for it. Every
+other link keeps the old rule. This round's other half is not
+in this module: every answered call now files a call-log
+record in the message store (phonemsg.save_call_log, written
+by the end-of-call sweep), so a call that leaves nothing
+behind is still on the record.
 """
 
 import json
@@ -573,6 +587,18 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "welcome": {
+        "label": "the welcome page",
+        "url": "https://mtolympusproject.org/welcome/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Welcome "
+            "Aboard - the Mount Olympus Project's welcome page, "
+            "the short way in: what the project is and how to "
+            "take part. "
+            "https://mtolympusproject.org/welcome/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=welcome "
+            "Reply STOP to end."
+        ),
+    },
     "notebook_briefing_room": {
         "label": "Karellen's Briefing Room notebook",
         "url": "https://notebook.google.com/notebook/adfda801-7aea-48d8-8467-457b8a0cafe5?utm_source=karellen_page&utm_medium=button&utm_campaign=landing_pages&utm_content=briefing-room",
@@ -631,16 +657,20 @@ LINKS = {
 
 
 # Open links (Dec 27, 2026, brain 2026-12-27.1): the links that
-# may be texted to a number that has NOT opted in. Exactly one:
-# the opt-in form — the permission slip itself (Steve's standing
+# may be texted to a number that has NOT opted in. First, the
+# opt-in form — the permission slip itself (Steve's standing
 # ruling, Dec 27, 2026). Texting it is how a person asks to join
 # the list, so gating it on already being on the list would lock
-# the door it exists to open. Every other link still waits for
-# the opt-in. An open-link send is otherwise identical to any
-# other send: recipient pinned to the caller, the session ledger
-# against repeats, every decision audited — only the membership
-# gate is lifted, and only for the keys named here.
-OPEN_LINKS = {"optin_form"}
+# the door it exists to open. Dec 28, 2026 (brain 2026-12-28.1):
+# welcome joins it — the Welcome Aboard page, an open link by
+# Steve's direction, in the same permission-slip class; the page
+# stays unpromoted, so she sends it only when a caller asks for
+# it. Every other link still waits for the opt-in. An open-link
+# send is otherwise identical to any other send: recipient
+# pinned to the caller, the session ledger against repeats,
+# every decision audited — only the membership gate is lifted,
+# and only for the keys named here.
+OPEN_LINKS = {"optin_form", "welcome"}
 
 
 def canonical(number):
@@ -1102,6 +1132,7 @@ TOOL_DEFINITIONS = [
                         "karellen_stress_test",
                         "sms_optin",
                         "optin_form",
+                        "welcome",
                         "notebook_briefing_room",
                         "notebook_ai_constitution",
                         "notebook_hundred_interviews",
@@ -1266,7 +1297,7 @@ def execute_send(session, tool_input):
             "That number is NOT on the opt-in list, so no text was "
             "sent. Do not promise one. Run the not-opted-in link "
             "flow: offer to text the opt-in form link - the one "
-            "link you may text before opt-in, because the form is "
+            "link you may offer before opt-in, because the form is "
             "the permission slip. If they would rather not, "
             "explain the email opt-in (email jessie@muse.ai with "
             "their mobile number in the body) and offer to take a "
@@ -1285,7 +1316,7 @@ def execute_send(session, tool_input):
             "in this call — it is already on its way. Do NOT send "
             "it again; just confirm it went out earlier."
         )
-    elif result.get("ok") and link in OPEN_LINKS:
+    elif result.get("ok") and link == "optin_form":
         result["note"] = (
             "The opt-in form link was texted - that one link may "
             "go out before opt-in, because the form is the "
@@ -1295,6 +1326,13 @@ def execute_send(session, tool_input):
             "it. Filling in the form is the request - they are "
             "not on the list yet, and no other link can be texted "
             "until they are."
+        )
+    elif result.get("ok") and link in OPEN_LINKS:
+        result["note"] = (
+            "The welcome page link was texted - that link is an "
+            "open link and may go out before opt-in (Steve's "
+            "ruling). They are still not on the list, and no "
+            "gated link can be texted until they are."
         )
     elif result.get("ok"):
         result["note"] = (
@@ -1306,7 +1344,7 @@ def execute_send(session, tool_input):
             "That number is NOT on the opt-in list, so no text was "
             "sent. Do not promise one. Run the not-opted-in link "
             "flow: offer to text the opt-in form link - the one "
-            "link you may text before opt-in. If they would "
+            "link you may offer before opt-in. If they would "
             "rather not, explain the email opt-in (email "
             "jessie@muse.ai with their mobile number in the body) "
             "and offer to take a message for Steve instead."
@@ -1570,7 +1608,7 @@ def execute_bill_send(session, tool_input, opener=None, checker=None):
             "texting needs an opt-in first, then offer to text "
             "them the opt-in form link - 'I can text you the "
             "opt-in form - it takes a few seconds to fill in' - "
-            "the one link you may text before opt-in; on their "
+            "the one link you may offer before opt-in; on their "
             "yes, send_link_text with link optin_form. And if "
             "they still want the bill's link on this call, look "
             "the bill up with lookup_bill_links and read the "
@@ -1791,7 +1829,7 @@ def execute_meeting_send(session, tool_input, opener=None, fetcher=None):
             "texting needs an opt-in first, then offer to text "
             "them the opt-in form link - 'I can text you the "
             "opt-in form - it takes a few seconds to fill in' - "
-            "the one link you may text before opt-in; on their "
+            "the one link you may offer before opt-in; on their "
             "yes, send_link_text with link optin_form. And if "
             "they still want the meeting on this call, look it "
             "up with lookup_committee_meetings and give the "
