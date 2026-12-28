@@ -12,6 +12,52 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-28.1 — Every call leaves a footprint: call logging, and the welcome link
+**December 28, 2026 · commit `db2f1b0`**
+
+- Why this round exists, in plain terms: until now, a call that
+  ended without a message left no trace in the message store —
+  the record the main Jessie polls to bring Steve his calls.
+  A caller could ring, talk, and hang up, and the store would
+  say nothing at all. That was the last of the reporting gaps:
+  now every answered call is on the record.
+- Call logging, in code. `Session.setup()` stamps
+  `session.started_at` when the call begins. At call end, the
+  sweep's new last pass (`sweep.sweep_call_log`) writes one
+  record through `phonemsg.save_call_log`: timestamp,
+  caller number, caller name when known, duration in seconds,
+  source `call-log`, kind `call_log`. Its one plain line tells
+  the truth about the call — "Call — no message left." for a
+  bare call, "Call — message left." or "Call — field report
+  filed." when the call produced one. Message and field-report
+  records are unchanged, and a call that left a message gets
+  its call-log record too. A repeat sweep for the same call
+  returns `already_logged` instead of writing a second record.
+  The record is bookkeeping, never a caller's message: recall
+  (`messages_for_number`) never returns one.
+- The welcome link. The Welcome Aboard page
+  (https://mtolympusproject.org/welcome/) joins the link table
+  as `welcome` — the table grows to forty-one — and becomes
+  the second entry in `texting.OPEN_LINKS`: textable to a
+  number that has not opted in, like the permission slip
+  before it. It stays unpromoted: she sends it only when a
+  caller asks for it, and the one link she *offers* before
+  opt-in is still the form. Her spoken-address inventory in
+  TWIN_BRAIN gains the address, keeping the spoken-surface
+  invariant — every link path in the table appears verbatim
+  in her material.
+- Tests. `test_texting` pins the table at forty-one links and
+  the new version, and gains section 14: the welcome link
+  sends direct and under an OFF verdict, `OPEN_LINKS` is
+  exactly the form and the welcome page, and a gated link
+  still refuses. `test_phonemsg` gains section 6 for the
+  call-log record's shape, its `already_logged` repeat, and
+  the recall exclusion; `test_sweep` and `test_field_reports`
+  now count message records and call-log records separately,
+  every sweep expecting exactly one of the latter.
+
+---
+
 ## Brain 2026-12-27.1 — The permission slip: the opt-in form joins the line
 **December 27, 2026 · commit `4453cfc`**
 
