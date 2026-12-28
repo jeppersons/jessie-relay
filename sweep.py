@@ -62,9 +62,16 @@ lets the twin promise delivery DURING a call (its tool result is
 still the source of truth for what she may say). The sweep is the
 safety net that makes "she took a message" true even when the model
 forgot the tool.
+
+Call logging (added Dec 28, 2026, brain 2026-12-28.1): the sweep's
+last pass files one call-log record per answered call
+(phonemsg.save_call_log, source="call-log") — timestamp, caller,
+duration, and one plain line saying what the call left behind —
+so a call that leaves nothing is still on the record Steve reads.
 """
 
 import re
+from datetime import datetime, timezone
 
 import acronyms
 import phonemsg
@@ -874,15 +881,69 @@ def sweep_field_report(brain, session):
     return {"field_report": False, "reason": result.get("error", "save_failed")}
 
 
+def sweep_call_log(brain, session, outcome):
+    """File the call-log record for this call (brain 2026-12-28.1).
+
+    One record per answered call, filed LAST in the sweep so the
+    plain line it carries can tell the truth about the call: a
+    message was left, a field report was filed, or — the case
+    that prompted the feature — nothing was left at all and the
+    call would otherwise be invisible. Caller name follows the
+    field report's rule (stated name, else the known-caller map,
+    else blank — a name is never invented); duration is counted
+    from the session's setup stamp. Returns a result dict (for
+    the relay logs)."""
+    history = getattr(session, "history", []) or []
+    user_texts = [
+        (t.get("content") or "")
+        for t in history
+        if t.get("role") == "user"
+    ]
+    caller_name = (
+        _extract_name(user_texts)
+        or KNOWN_CALLERS.get(getattr(session, "from_number", None), "")
+        or ""
+    )
+    duration = None
+    started = getattr(session, "started_at", None)
+    if started is not None:
+        try:
+            duration = max(
+                0, int((datetime.now(timezone.utc) - started).total_seconds())
+            )
+        except Exception:  # noqa: BLE001 - a bad stamp must not break the sweep
+            duration = None
+    if outcome.get("saved"):
+        line = "Call — message left."
+    elif (outcome.get("field_report") or {}).get("field_report"):
+        line = "Call — field report filed."
+    else:
+        line = "Call — no message left."
+    result = phonemsg.save_call_log(session, caller_name, duration, line)
+    if result.get("ok"):
+        return {
+            "call_log": True,
+            "already_logged": bool(result.get("already_logged")),
+            "id": result.get("id"),
+            "sink": result.get("sink"),
+        }
+    return {"call_log": False, "reason": result.get("error", "save_failed")}
+
+
 def sweep_session(brain, session):
     """End-of-call sweep: the message sweep, then the field-report
-    pass. Returns one result dict describing both (for the relay
-    logs)."""
+    pass, then the call log (brain 2026-12-28.1: every answered
+    call files one call-log record). Returns one result dict
+    describing all three (for the relay logs)."""
     outcome = _sweep_message(brain, session)
     try:
         outcome["field_report"] = sweep_field_report(brain, session)
     except Exception:  # noqa: BLE001 - a field report must never break the sweep
         outcome["field_report"] = {"field_report": False, "reason": "field_report_error"}
+    try:
+        outcome["call_log"] = sweep_call_log(brain, session, outcome)
+    except Exception:  # noqa: BLE001 - the call log must never break the sweep
+        outcome["call_log"] = {"call_log": False, "reason": "call_log_error"}
     return outcome
 
 
