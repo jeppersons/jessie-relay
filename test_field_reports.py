@@ -88,7 +88,17 @@ def reports_for(call_sid):
 
 
 def messages_for(call_sid):
-    return [m for m in stored_for(call_sid) if m.get("kind") != "field_report"]
+    # Call-log records (kind "call_log", brain 2026-12-28.1) are
+    # the relay's bookkeeping too — never a caller's message.
+    return [
+        m
+        for m in stored_for(call_sid)
+        if m.get("kind") not in ("field_report", "call_log")
+    ]
+
+
+def logs_for(call_sid):
+    return [m for m in stored_for(call_sid) if m.get("kind") == "call_log"]
 
 
 def make_session(jb, call_sid, from_number, history):
@@ -120,7 +130,14 @@ check(
     "clean call: no field report",
     outcome.get("field_report", {}).get("field_report") is False,
 )
-check("clean call: store empty for the call", len(stored_for("CA-fr-1")) == 0)
+check(
+    "clean call: no message or report stored",
+    len(messages_for("CA-fr-1")) == 0 and len(reports_for("CA-fr-1")) == 0,
+)
+check(
+    "clean call: exactly the call log remains (2026-12-28.1)",
+    len(logs_for("CA-fr-1")) == 1,
+)
 
 # 2. Breakdown -> exactly one field report, essence only ---------------
 BREAKDOWN = [
@@ -141,7 +158,10 @@ check(
 )
 recs = reports_for("CA-fr-2")
 check("breakdown: exactly one report", len(recs) == 1)
-check("breakdown: no other records", len(stored_for("CA-fr-2")) == 1)
+check(
+    "breakdown: no other records but the call log",
+    len(messages_for("CA-fr-2")) == 0 and len(logs_for("CA-fr-2")) == 1,
+)
 if recs:
     r = recs[0]
     check("report kind flagged", r.get("kind") == "field_report")
@@ -244,7 +264,11 @@ check(
     "bill call: no field report",
     outcome.get("field_report", {}).get("field_report") is False,
 )
-check("bill call: store empty for the call", len(stored_for("CA-fr-5")) == 0)
+check(
+    "bill call: no message or report stored",
+    len(messages_for("CA-fr-5")) == 0 and len(reports_for("CA-fr-5")) == 0,
+)
+check("bill call: exactly the call log remains", len(logs_for("CA-fr-5")) == 1)
 
 # 6. Recall never returns a field report ---------------------------------
 session = make_session(jb, "CA-fr-6", "+18015550206", BREAKDOWN)
