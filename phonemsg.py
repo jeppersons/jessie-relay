@@ -22,6 +22,12 @@ How it works now:
   store: PHONE_MSG_FILE if set, else /data/phone-messages.jsonl when
   the Fly volume is mounted at /data, else ./phone-messages.jsonl next
   to this file (local dev).
+- Call logging (added Dec 28, 2026, brain 2026-12-28.1): the sweep
+  also files one call-log record per answered call (save_call_log,
+  source="call-log", kind="call_log") — timestamp, caller, duration,
+  one plain line — so a call that leaves nothing behind is still on
+  the record. It is bookkeeping, never a caller's message, and
+  recall never returns one.
 - Optional forward: if MESSAGE_SINK_URL and MESSAGE_SINK_TOKEN are set
   (Fly secrets), each saved message is also POSTed there as JSON with
   an `Authorization: Bearer <token>` header — the intended target is a
@@ -453,6 +459,75 @@ def save_field_report(
     return {"ok": True, "saved": True, "id": record["id"], "sink": record["sink"]}
 
 
+def save_call_log(session, caller_name="", duration=None, message=""):
+    """Persist one CALL-LOG record: the bare fact that a call
+    happened (brain 2026-12-28.1, Steve's direction Dec 28, 2026).
+
+    Steve called the twin, asked a question, got an answer, left
+    no message — and afterward the call was invisible, because
+    the store only ever recorded calls that left something
+    behind (a taken message, an inbound text, a field report).
+    Now the end-of-call sweep files one of these for EVERY
+    answered call: timestamp, caller number, caller name when
+    known, duration in seconds, source "call-log", and one plain
+    line — "Call — no message left." for a bare call; the sweep
+    passes the matching line when the call did leave a message
+    or a field report. Those records are untouched; this is one
+    more record, in the same store the main Jessie's
+    GET /messages poll reads, so a bare call now surfaces like
+    any other.
+
+    The record carries kind="call_log": it is the relay's own
+    bookkeeping, never a caller's message, and recall
+    (messages_for_number) never returns one. One record per
+    call: a second attempt for the same call sid (both teardown
+    hooks can fire for one call) returns already_logged and
+    writes nothing.
+    """
+    call_sid = getattr(session, "call_sid", None)
+    if call_sid:
+        for existing in _read_all_records():
+            if (
+                existing.get("call_sid") == call_sid
+                and existing.get("source") == "call-log"
+            ):
+                return {
+                    "ok": True,
+                    "saved": True,
+                    "already_logged": True,
+                    "id": existing.get("id", ""),
+                    "sink": "already_logged",
+                }
+    if duration is not None:
+        try:
+            duration = max(0, int(duration))
+        except (TypeError, ValueError):
+            duration = None
+    now_utc = datetime.now(timezone.utc)
+    record = {
+        "id": uuid.uuid4().hex,
+        "ts": now_utc.astimezone(DENVER).isoformat(),
+        "ts_utc": now_utc.isoformat(),
+        "caller_number": getattr(session, "from_number", None),
+        "call_sid": call_sid,
+        "caller_name": (caller_name or "").strip(),
+        "callback_number": "",
+        "message": (message or "").strip() or "Call — no message left.",
+        "source": "call-log",
+        "kind": "call_log",
+        "duration": duration,
+    }
+    try:
+        path = store_path()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"store_failed:{exc}"}
+    record["sink"] = _forward_to_sink(record)
+    return {"ok": True, "saved": True, "id": record["id"], "sink": record["sink"]}
+
+
 def execute_save(session, tool_input):
     """Tool entry point: returns a JSON string for the tool_result."""
     tool_input = tool_input or {}
@@ -569,8 +644,8 @@ def messages_for_number(number, exclude_call_sid=None, limit=5):
             break
     out = []
     for record in _read_all_records():
-        if record.get("kind") == "field_report":
-            continue  # a field report is the relay's note, never a caller's message
+        if record.get("kind") in ("field_report", "call_log"):
+            continue  # the relay's own notes, never a caller's message
         if exclude_call_sid and record.get("call_sid") == exclude_call_sid:
             continue
         rec_num = texting.canonical(record.get("caller_number") or "")
