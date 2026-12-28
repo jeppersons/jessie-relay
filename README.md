@@ -451,6 +451,13 @@ numbers on the **opt-in list**, and consent is enforced in code
   as `welcome`, the second entry in `texting.OPEN_LINKS` —
   textable without an opt-in, and unpromoted: she sends it
   only when a caller asks for it.
+- **Karellen's welcome link (added Dec 28, 2026, brain
+  2026-12-28.2):** the Welcome from Karellen page
+  (https://mtolympusproject.org/welcome-from-karellen/) joins
+  the link table as `karellen_welcome`, the third entry in
+  `texting.OPEN_LINKS` — textable without an opt-in, and
+  unpromoted: she sends it only when a caller asks for more
+  about Karellen.
 - **Current state:** the list holds **one entry** — Steve himself,
   backed by five consent emails from his three addresses (see
   `OPTINS.md`).
