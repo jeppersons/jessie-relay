@@ -12,6 +12,12 @@ sink POST is exercised against a local stub HTTP server. Proves:
    result but the local copy still saves (ok stays True).
 4. Empty name/message is refused (ok=False) so the model must use the
    fallback wording.
+5. Same-call duplicate saves (section 5 below).
+6. Call logging (Dec 28, 2026, brain 2026-12-28.1):
+   save_call_log files one record per call (source "call-log",
+   kind "call_log", duration carried), a repeat for the same
+   call sid writes nothing, and recall never returns a
+   call-log record as if it were a caller's message.
 """
 
 import asyncio
@@ -224,6 +230,58 @@ same_words = json.loads(
 check(
     "same words on a DIFFERENT call still save",
     same_words.get("ok") is True and same_words.get("already_saved") is not True,
+)
+
+# 6. Call logging (Dec 28, 2026, brain 2026-12-28.1): one
+# call-log record per answered call — the bare fact of the call
+# (timestamp, caller, duration, one plain line) in the same
+# store, so a call that leaves nothing behind is still on the
+# record. A repeat for the same call sid writes nothing, and
+# recall never surfaces one as a caller's message.
+log_session = FakeSession()
+log_session.call_sid = "CAtest-log-01"
+before = len(phonemsg.read_messages(limit=1000))
+res = phonemsg.save_call_log(log_session, "Log Tester", 125)
+check("call log saves", res.get("ok") is True and res.get("saved") is True)
+recs = [
+    m for m in phonemsg.read_messages(limit=1000) if m["call_sid"] == "CAtest-log-01"
+]
+check("exactly one call-log record", len(recs) == 1)
+if recs:
+    m = recs[0]
+    check("call-log source", m["source"] == "call-log")
+    check("call-log kind", m["kind"] == "call_log")
+    check("call-log caller name", m["caller_name"] == "Log Tester")
+    check("call-log caller number", m["caller_number"] == "+18015550100")
+    check("call-log duration seconds", m["duration"] == 125)
+    check(
+        "call-log default line",
+        m["message"] == "Call — no message left.",
+    )
+res = phonemsg.save_call_log(log_session, "Log Tester", 130)
+check(
+    "repeat call log returns already_logged",
+    res.get("ok") is True and res.get("already_logged") is True,
+)
+check(
+    "repeat call log wrote nothing",
+    len(phonemsg.read_messages(limit=1000)) == before + 1,
+)
+bare_session = FakeSession()
+bare_session.call_sid = "CAtest-log-02"
+res = phonemsg.save_call_log(bare_session)
+check("bare call log saves", res.get("ok") is True)
+recs = [
+    m for m in phonemsg.read_messages(limit=1000) if m["call_sid"] == "CAtest-log-02"
+]
+if recs:
+    check("unknown caller name stays blank", recs[0]["caller_name"] == "")
+    check("unknown duration is null", recs[0]["duration"] is None)
+prior = phonemsg.messages_for_number("+18015550100")
+check(
+    "recall returns real messages but no call-log records",
+    len(prior) > 0
+    and all("call —" not in (p["message"] or "").lower() for p in prior),
 )
 
 print()
