@@ -438,6 +438,19 @@ numbers on the **opt-in list**, and consent is enforced in code
   UNSUBSCRIBE, CANCEL, END, QUIT) to the twin's number takes
   the number off the list in code (`texting.remove_optin`,
   called from the inbound SMS door in `phonemsg.py`).
+- **Call logging + the welcome link (added Dec 28, 2026, brain
+  2026-12-28.1):** every answered call now files a call-log
+  record in the message store at call end
+  (`phonemsg.save_call_log`, source `call-log`: timestamp,
+  caller number, caller name when known, duration in seconds,
+  one plain line), so a call that leaves no message is still on
+  the record the main Jessie polls; the record is bookkeeping,
+  never a caller's message, and recall never returns one. And
+  the Welcome Aboard page
+  (https://mtolympusproject.org/welcome/) joins the link table
+  as `welcome`, the second entry in `texting.OPEN_LINKS` —
+  textable without an opt-in, and unpromoted: she sends it
+  only when a caller asks for it.
 - **Current state:** the list holds **one entry** — Steve himself,
   backed by five consent emails from his three addresses (see
   `OPTINS.md`).
