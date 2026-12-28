@@ -12,6 +12,33 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-28.2 — Karellen's welcome page joins the link kit
+**December 28, 2026 · commit `04ba2aa`**
+
+- Why this round exists, in plain terms: Karellen now has a
+  welcome page of his own — Welcome from Karellen, a welcome
+  film page at https://mtolympusproject.org/welcome-from-karellen/,
+  the same species as Jessie's Welcome Aboard page. Until now
+  the twin had no way to send a caller to it. Now she does.
+- The Karellen welcome link. The page joins the link table
+  as `karellen_welcome` — the table grows to forty-two — and
+  becomes the third entry in `texting.OPEN_LINKS`: textable
+  to a number that has not opted in, like the permission slip
+  and Jessie's welcome link before it (Steve's direction,
+  Dec 28, 2026). It stays unpromoted: she sends it only when
+  a caller asks for more about Karellen, and the one link she
+  *offers* before opt-in is still the form. Her spoken-address
+  inventory in TWIN_BRAIN gains the address, keeping the
+  spoken-surface invariant — every link path in the table
+  appears verbatim in her material.
+- Tests. `test_texting` pins the table at forty-two links and
+  the new version, and gains section 15: the Karellen welcome
+  link sends direct and under an OFF verdict, `OPEN_LINKS` is
+  exactly the form, the welcome page, and Karellen's welcome
+  page, and a gated link still refuses.
+
+---
+
 ## Brain 2026-12-28.1 — Every call leaves a footprint: call logging, and the welcome link
 **December 28, 2026 · commit `db2f1b0`**
 
