@@ -193,6 +193,19 @@ in this module: every answered call now files a call-log
 record in the message store (phonemsg.save_call_log, written
 by the end-of-call sweep), so a call that leaves nothing
 behind is still on the record.
+
+Dec 28, 2026 (brain 2026-12-28.2): LINKS grows to forty-two —
+karellen_welcome, the Welcome from Karellen page
+(https://mtolympusproject.org/welcome-from-karellen/), joins
+the table, and joins optin_form and welcome in OPEN_LINKS
+below: it may be texted to a number that has NOT opted in
+(Steve's direction, Dec 28, 2026 — Karellen's welcome link is
+an open link, in the permission-slip class; the page is the
+same species as Jessie's own welcome page, a welcome film
+with the usual footnotes). The page stays unpromoted: nothing
+in the twin's instructions offers it; it goes out only when a
+caller asks for more about Karellen. Every other link keeps
+the old rule.
 """
 
 import json
@@ -599,6 +612,18 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "karellen_welcome": {
+        "label": "Karellen's welcome page",
+        "url": "https://mtolympusproject.org/welcome-from-karellen/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Welcome "
+            "from Karellen - his welcome page, the short way in "
+            "to Mount Olympus's orbital observer: who he is, "
+            "where he watches from, and what he offers. "
+            "https://mtolympusproject.org/welcome-from-karellen/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=karellen_welcome "
+            "Reply STOP to end."
+        ),
+    },
     "notebook_briefing_room": {
         "label": "Karellen's Briefing Room notebook",
         "url": "https://notebook.google.com/notebook/adfda801-7aea-48d8-8467-457b8a0cafe5?utm_source=karellen_page&utm_medium=button&utm_campaign=landing_pages&utm_content=briefing-room",
@@ -665,12 +690,16 @@ LINKS = {
 # welcome joins it — the Welcome Aboard page, an open link by
 # Steve's direction, in the same permission-slip class; the page
 # stays unpromoted, so she sends it only when a caller asks for
-# it. Every other link still waits for the opt-in. An open-link
+# it. Dec 28, 2026 (brain 2026-12-28.2): karellen_welcome joins
+# them — the Welcome from Karellen page, an open link by the
+# same ruling and the same class; it too stays unpromoted, sent
+# only when a caller asks for more about Karellen. Every other
+# link still waits for the opt-in. An open-link
 # send is otherwise identical to any other send: recipient
 # pinned to the caller, the session ledger against repeats,
 # every decision audited — only the membership gate is lifted,
 # and only for the keys named here.
-OPEN_LINKS = {"optin_form", "welcome"}
+OPEN_LINKS = {"optin_form", "welcome", "karellen_welcome"}
 
 
 def canonical(number):
@@ -1133,6 +1162,7 @@ TOOL_DEFINITIONS = [
                         "sms_optin",
                         "optin_form",
                         "welcome",
+                        "karellen_welcome",
                         "notebook_briefing_room",
                         "notebook_ai_constitution",
                         "notebook_hundred_interviews",
