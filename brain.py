@@ -28,7 +28,7 @@ import json
 import os
 import re
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import tools as google_tools
@@ -348,6 +348,10 @@ class Session:
         self.call_sid = None
         self.from_number = None
         self.to_number = None
+        # When this call was set up (brain 2026-12-28.1): setup()
+        # stamps it, and the end-of-call sweep turns it into the
+        # call-log record's duration. None until setup runs.
+        self.started_at = None
         # The deterministic opt-in verdict for the other party on
         # this call, computed by texting.check_optin at setup (see
         # Session.setup). None until setup runs. The system prompt
@@ -398,6 +402,7 @@ class Session:
         self._urls_reported = set()
 
     def setup(self, msg):
+        self.started_at = datetime.now(timezone.utc)
         self.call_sid = msg.get("callSid")
         self.from_number = msg.get("from")
         self.to_number = msg.get("to")
