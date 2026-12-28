@@ -21,8 +21,10 @@ Proves:
    Dec 22 and Dec 23, 2026, Dec 25, 2026 — twice, the second
    time for brain 2026-12-25.3's comic and gravity_well — and
    Dec 27, 2026 for brain 2026-12-27.1's optin_form, and
-   Dec 28, 2026 for brain 2026-12-28.1's welcome): LINKS holds
-   exactly the forty-one approved links, and the
+   Dec 28, 2026 for brain 2026-12-28.1's welcome, and
+   Dec 28, 2026 for brain 2026-12-28.2's karellen_welcome):
+   LINKS holds
+   exactly the forty-two approved links, and the
    send_link_text tool definition's link enum matches LINKS key
    for key — the two gates on the same list can never drift
    apart silently.
@@ -75,6 +77,15 @@ Proves:
     same two ways; the page stays unpromoted (no brain-text pin
     offers it). OPEN_LINKS is exactly {optin_form, welcome} and
     a gated link still refuses for the same stranger.
+15. The Karellen welcome link (Dec 28, 2026, brain
+    2026-12-28.2): karellen_welcome — the Welcome from
+    Karellen page — joins optin_form and welcome in OPEN_LINKS
+    (Steve's direction: an open link, permission-slip class),
+    so it too may be texted before opt-in, proven the same two
+    ways; the page stays unpromoted (no brain-text pin offers
+    it). OPEN_LINKS is exactly {optin_form, welcome,
+    karellen_welcome} and a gated link still refuses for the
+    same stranger.
 """
 
 import json
@@ -214,9 +225,10 @@ def main():
     # Dec 23, fifteen links added and episode20 retired Dec 25,
     # comic and gravity_well added Dec 25 for brain 2026-12-25.3,
     # optin_form added Dec 27 for brain 2026-12-27.1, welcome
-    # added Dec 28 for brain 2026-12-28.1):
+    # added Dec 28 for brain 2026-12-28.1, karellen_welcome
+    # added Dec 28 for brain 2026-12-28.2):
     # LINKS and the tool enum are two gates on the same list and
-    # must agree exactly — forty-one links, no more, no fewer.
+    # must agree exactly — forty-two links, no more, no fewer.
     expected_links = {
         "front_door", "bottle", "website", "meet_jessie", "briefing",
         "briefing_report", "briefing_quiz", "briefing_tracker",
@@ -227,7 +239,7 @@ def main():
         "ada", "plato", "karellen_intro", "karellen_nvidia",
         "karellen_extraction", "davos_pdf", "karellen_legacy_os",
         "karellen_abundance", "karellen_stress_test", "sms_optin",
-        "optin_form", "welcome",
+        "optin_form", "welcome", "karellen_welcome",
         "notebook_briefing_room", "notebook_ai_constitution",
         "notebook_hundred_interviews", "comic", "gravity_well",
     }
@@ -236,8 +248,8 @@ def main():
         t for t in texting.TOOL_DEFINITIONS if t["name"] == "send_link_text"
     )
     enum = tool["input_schema"]["properties"]["link"]["enum"]
-    assert set(enum) == expected_links and len(enum) == 41, enum
-    print("7. approved link set pinned: 41 links, LINKS == tool enum OK")
+    assert set(enum) == expected_links and len(enum) == 42, enum
+    print("7. approved link set pinned: 42 links, LINKS == tool enum OK")
 
     # 8. the single-verdict send path (Dec 24, 2026): the tool's
     # recipient is pinned to the session's setup verdict, that
@@ -624,7 +636,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-28.1",
+        "INSTRUCTION VERSION: 2026-12-28.2",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -671,7 +683,8 @@ def main():
     # OFF session verdict, and paired: the same stranger asking
     # for any gated link is still refused with no network
     # attempt. (welcome joins OPEN_LINKS in brain 2026-12-28.1 —
-    # section 14; the set is pinned whole there.)
+    # section 14; karellen_welcome joins in brain 2026-12-28.2 —
+    # section 15; the set is pinned whole there.)
     assert "optin_form" in texting.OPEN_LINKS, texting.OPEN_LINKS
     posts13 = []
 
@@ -723,9 +736,10 @@ def main():
     # welcome — the Welcome Aboard page — is the second open
     # link: textable to a number that has NOT opted in, direct
     # and through execute_send under an OFF verdict, while a
-    # gated link still refuses for the same stranger. The set
-    # is exactly these two keys.
-    assert texting.OPEN_LINKS == {"optin_form", "welcome"}, texting.OPEN_LINKS
+    # gated link still refuses for the same stranger. (Brain
+    # 2026-12-28.2 adds karellen_welcome as the third open
+    # link — section 15; the set is pinned whole there.)
+    assert "welcome" in texting.OPEN_LINKS, texting.OPEN_LINKS
     posts14 = []
 
     class _Resp14:
@@ -769,8 +783,69 @@ def main():
     finally:
         urllib.request.urlopen = real_urlopen14
     print("14. welcome link: welcome texts to a non-opted-in "
-          "number, direct and under an OFF verdict; OPEN_LINKS "
-          "is exactly {optin_form, welcome}; gated links refuse")
+          "number, direct and under an OFF verdict; gated "
+          "links refuse")
+
+    # 15. The Karellen welcome link (Dec 28, 2026, brain
+    # 2026-12-28.2): karellen_welcome — the Welcome from
+    # Karellen page — is the third open link: textable to a
+    # number that has NOT opted in, direct and through
+    # execute_send under an OFF verdict, while a gated link
+    # still refuses for the same stranger. The set is exactly
+    # these three keys.
+    assert texting.OPEN_LINKS == {
+        "optin_form", "welcome", "karellen_welcome",
+    }, texting.OPEN_LINKS
+    posts15 = []
+
+    class _Resp15:
+        def read(self):
+            return json.dumps({"sid": "SM-karellen-welcome-open"}).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def opener15(req, timeout=30):
+        posts15.append(req)
+        return _Resp15()
+
+    out = texting.send_link_text(
+        "+18015550142", "karellen_welcome", opener=opener15
+    )
+    assert out["ok"] is True and out["to"] == "+18015550142", out
+    assert out.get("open_link") is True, out
+    assert len(posts15) == 1, posts15
+    form15 = urllib.parse.parse_qs(posts15[0].data.decode())
+    assert form15["To"] == ["+18015550142"], form15
+    assert "mtolympusproject.org/welcome-from-karellen/" in (
+        form15["Body"][0]
+    ), form15
+    out = texting.send_link_text("+18015550142", "front_door", opener=boom12)
+    assert out["ok"] is False and out["error"] == "not_opted_in", out
+
+    real_urlopen15 = urllib.request.urlopen
+    urllib.request.urlopen = opener15
+    try:
+        out = json.loads(
+            texting.execute_send(sess12_off, {"link": "karellen_welcome"})
+        )
+        assert out["ok"] is True and out["to"] == "+18015559999", out
+        assert "open link" in out["note"], out
+        assert len(posts15) == 2, posts15
+        out = json.loads(
+            texting.execute_send(sess12_off, {"link": "front_door"})
+        )
+        assert out["ok"] is False and out["error"] == "not_opted_in", out
+        assert len(posts15) == 2, posts15
+    finally:
+        urllib.request.urlopen = real_urlopen15
+    print("15. Karellen welcome link: karellen_welcome texts to "
+          "a non-opted-in number, direct and under an OFF "
+          "verdict; OPEN_LINKS is exactly {optin_form, welcome, "
+          "karellen_welcome}; gated links refuse")
 
     print("ALL TEXTING TESTS PASSED")
 
