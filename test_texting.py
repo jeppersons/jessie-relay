@@ -158,6 +158,20 @@ Proves:
     trees. The one mechanism — the urgent flag on a
     filed message — is proven in test_phonemsg.py
     section 7.
+21. The greeting moves into code (Dec 28, 2026, brain
+    2026-12-28.8): two proof calls (.4 and .7) heard the
+    standard introduction play even though the brain's
+    instructions said to greet by name — because the
+    opening line is ConversationRelay's welcomeGreeting,
+    spoken by Twilio before the brain's first turn, and
+    it was a static string in tac_app.py. The fix is at
+    that layer (tac_app.inbound_greeting, proven in
+    test_tac_client.py section 1); here, pins only: the
+    version, HOW A CALL OPENS stating the opening is not
+    hers to speak, the soul's matching line, and the
+    opt-in line stating the greeting as a fact about
+    the call ("already greeted") instead of an
+    instruction to greet.
 """
 
 import json
@@ -708,7 +722,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-28.7",
+        "INSTRUCTION VERSION: 2026-12-28.8",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -1342,6 +1356,54 @@ def main():
     print("20. secretary's trees: all six trees pinned in "
           "THE SECRETARY'S TREES, and the two MORE CALLER "
           "SITUATIONS one-liners point at them")
+
+    # 21. The greeting moves into code (Dec 28, 2026,
+    # brain 2026-12-28.8): the mechanism is proven in
+    # test_tac_client.py section 1; these pins hold the
+    # brain/soul/opt-in-line wording that goes with it —
+    # the opening stated as a fact about the call, not
+    # an instruction to a model that never speaks first.
+    for pin in (
+        "The opening line itself is not yours to speak",
+        "the phone system speaks it",
+        "welcome greeting, played the moment the call connects",
+        "Do not greet again, and do not introduce yourself again",
+        "you never speak first on this line",
+    ):
+        assert pin in brain_text12, pin
+    soul_text21 = open(
+        os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "TWIN_SOUL.md"
+        ),
+        encoding="utf-8",
+    ).read()
+    for pin in (
+        "the phone system introduces you",
+        "never greet or introduce yourself a second time",
+    ):
+        assert pin in soul_text21, pin
+    line21 = jb18._optin_line(sess19)
+    assert "The phone system has already greeted them" in line21, line21
+    assert "Do not greet them again" in line21, line21
+    assert "Your first words are the conversation after the greeting" \
+        in line21, line21
+    # A fresh handle record (sess19h's verdict was updated
+    # in place by its save in 19c — it is a John now).
+    texting.add_optin("handlecaller", "+18015550128", source="test-21")
+    sess21h = brain_mod.Session()
+    sess21h.from_number = "+18015550128"
+    sess21h.caller_optin = texting.check_optin(
+        "+18015550128", context="test-21"
+    )
+    assert sess21h.caller_optin["name_plausible"] is False
+    line21h = jb18._optin_line(sess21h)
+    assert "the phone system opened this call with the standard " \
+        "introduction" in line21h, line21h
+    assert "Do not introduce yourself again" in line21h, line21h
+    print("21. greeting in code: HOW A CALL OPENS and the "
+          "soul state the opening as already spoken; the "
+          "opt-in line states the greeting as a fact about "
+          "the call, not an instruction to greet")
 
     print("ALL TEXTING TESTS PASSED")
 
