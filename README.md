@@ -476,6 +476,21 @@ numbers on the **opt-in list**, and consent is enforced in code
   `TWIN_SOUL.md` drops its old "Laughing is fine" license and
   states the delivery flat — warm and friendly in a level
   voice, no giggling or laughing at the ends of sentences.
+- **Greeted by name (added Dec 28, 2026, brain
+  2026-12-28.4):** she already knows who is calling before
+  she says hello — the caller's number is checked against
+  the opt-in list in code when the call connects
+  (`texting.check_optin`, at call setup), and the verdict
+  stated in her instructions for the call
+  (`brain._optin_line`) carries the name held for that
+  number. So a recognized caller is greeted by name:
+  `TWIN_BRAIN.md`'s new HOW A CALL OPENS section has her
+  open with "Hello, <name>." when the number is on the
+  list and a name is on record. An unrecognized caller
+  gets the standard greeting, no name — and the
+  2026-12-28.3 name rule at message-taking is unchanged.
+  No new plumbing: the name was already in her opening
+  context; this round tells her to use it.
 - **Current state:** the list holds **one entry** — Steve himself,
   backed by five consent emails from his three addresses (see
   `OPTINS.md`).
