@@ -12,6 +12,113 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-28.8 — The greeting was never hers to give
+**December 28, 2026 · commit `0802e21`**
+
+- The problem set, in Steve's terms: two proof calls
+  failed IDENTICALLY. On brain .4 (Dec 28, 6:44 PM) and
+  again on the deployed .7 (Dec 28, ~7:33 PM), she
+  opened with the standard introduction — "Hi, this is
+  Jessie, Steve's assistant…" — instead of "Hello,
+  Steve." Once past the opening she knew his name, his
+  history, everything the builds had prompted for;
+  recognition, the client brief and the familiar name
+  all worked. Only the first line was wrong, both
+  times, while every text-pin test passed. Steve's
+  diagnosis: "either that first question is redundant
+  coming from some other place, or we haven't got the
+  decision tree right. We first check to know if we've
+  had history before — and indeed if they're opted in."
+- He was right the first way. The first utterance on
+  this line never came from the brain. It is
+  ConversationRelay's `welcomeGreeting`: Twilio speaks
+  it itself, the moment the call connects, before the
+  WebSocket session exists and before the model has
+  generated a word — and in tac_app.py it was ONE
+  static string, read once at process boot from the
+  WELCOME_GREETING environment variable (unset in
+  production, so the code default: the standard
+  introduction) and handed to TAC as the channel-wide
+  default. Steve's word for what he heard was "played."
+  It was played — by Twilio, from TwiML, before Jessie
+  was in the room. The brain session is only created
+  at the caller's first prompt, which is when
+  Session.setup runs its opt-in check: by then the
+  greeting has already been spoken. The verdict WAS
+  available in time — the /voice webhook itself names
+  the caller — but nothing in the call path ever
+  computed it there.
+- Why .4 and .5 could not have worked: they were
+  instructions to the model about an opening the model
+  never speaks. The model's first turn on this line is
+  a REPLY to whatever the caller says first. And .5's
+  mechanism was misdiagnosed in the same way: the soul
+  file is indeed loaded first — into the prompt. But
+  the prompt is not what speaks first on the call;
+  Twilio is. No precedence inside a document the caller
+  never hears can outrank a string in the TwiML.
+- The fix, at the layer that speaks (tac_app.py):
+  `inbound_greeting(from_number)` computes the opening
+  per call, and TAC's `on_inbound_call_twiml` hook —
+  which runs while TAC builds the /voice TwiML, after
+  the webhook has named the caller and before Twilio
+  has spoken — returns it as that call's
+  welcome_greeting, overriding the channel default for
+  that call alone. It runs the same deterministic
+  check the brain runs later, `texting.check_optin`
+  with context="voice-twiml", so the greeting decision
+  sits in the same audit log as every other opt-in
+  decision. Branches, mirroring HOW A CALL OPENS:
+  recognized with a plausible name → "Hello, <familiar
+  name>." (texting.familiar_name, .6); recognized with
+  a handle for a name → the standard introduction (no
+  handle is ever spoken as a greeting; the
+  comfortable-name ask then happens in conversation,
+  per .6); not recognized → the standard introduction,
+  exactly as before. Any failure in the computation
+  falls back to the standard introduction — the
+  greeting can never break a call. The static WELCOME
+  remains as TAC's channel default, the fallback layer
+  under the per-call choice. Outbound is untouched:
+  /voice-outbound builds its own TwiML with its own
+  greeting, which is correct there — she is the one
+  calling. (app.py, the legacy entrypoint, is not in
+  the Docker image and was not changed.)
+- Exactly one opening: the brain is now told the
+  greeting as a fact about the call instead of being
+  instructed to perform it. brain._optin_line states
+  "The phone system has already greeted them… 'Hello,
+  <familiar>.'" for a recognized client, and for a
+  handle record that the standard introduction was
+  already spoken; HOW A CALL OPENS and the soul each
+  carry the one line that was missing — the opening is
+  already over when the caller first speaks to her, so
+  she does not greet or introduce herself a second
+  time. Everything else stands: the .3 name rule, the
+  .5 brief, the .6 familiar name and comfortable-name
+  ask, the .7 trees, the no-giggle register. No cap
+  was touched.
+- Proven at the code path, not in prompt text:
+  test_tac_client.py section 1 posts /voice signed as
+  Twilio signs it — from Steve's number the returned
+  TwiML carries welcomeGreeting="Hello, Steve." and
+  no standard introduction; from a stranger's number
+  it carries the introduction — and
+  tac_app.inbound_greeting is unit-checked directly
+  for all three branches. test_texting.py section 21
+  pins the accompanying wording. Full suite: the same
+  twelve files pass and the same four pre-existing
+  failures (test_client, test_tac_socket,
+  test_tac_brief, test_notebook) fail unchanged.
+- Proof path for Steve after he deploys: call the
+  twin from his own number. The first words on the
+  call should be "Hello, Steve." — spoken before she
+  has heard a word from him, because this time they
+  come from the layer that actually speaks first. Ask
+  her version: 2026-12-28.8.
+
+---
+
 ## Brain 2026-12-28.7 — The secretary's trees
 **December 28, 2026 · commit `dd8f7a8`**
 
