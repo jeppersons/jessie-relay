@@ -29,6 +29,22 @@ How the work splits:
   /sms (added Dec 20, 2026): Twilio's inbound-text webhook cannot
   present our token, so it carries none — see its handler.
 
+One thing the brain does NOT own: the first line of an inbound
+call. ConversationRelay speaks its TwiML welcomeGreeting itself,
+the moment the call connects — before the WebSocket session
+exists and before the brain has run at all — so no instruction
+in TWIN_BRAIN.md or TWIN_SOUL.md can ever choose that line; the
+brain's first turn is a reply to the caller, never the opening.
+Brains .4 through .7 tried to fix the greeting in the prompt,
+and two proof calls (Dec 28, 2026, on .4 and on .7) heard the
+standard introduction play anyway. Since brain 2026-12-28.8 the
+greeting is chosen here, in code, per call: TAC's
+on_inbound_call_twiml hook runs the same opt-in check on the
+number in the /voice webhook that Session.setup runs moments
+later, and returns that caller's greeting (inbound_greeting,
+below). The brain is told what was already said, so exactly one
+opening happens.
+
 The one real adaptation is OUTBOUND. app.py delivered the
 /call-me brief to the brain as a ConversationRelay <Parameter>:
 it arrived in the setup frame's customParameters. TAC's
@@ -95,6 +111,13 @@ PUBLIC_HOST = os.environ.get("PUBLIC_HOST", "")
 PUBLIC_DOMAIN = (
     os.environ.get("TAC_PUBLIC_DOMAIN", "") or PUBLIC_HOST or f"127.0.0.1:{PORT}"
 )
+# The STANDARD introduction. Since brain 2026-12-28.8 this is
+# only one branch of the inbound greeting — the one for a caller
+# the line does not know, or whose recorded name is a handle it
+# cannot greet with (see inbound_greeting). It stays the TAC
+# channel default below as the fallback layer: any inbound call
+# whose per-call greeting computation somehow does not run still
+# opens with exactly this, as every call did before .8.
 WELCOME = os.environ.get(
     "WELCOME_GREETING",
     "Hi, this is Jessie, Steve's assistant. What's on your mind?",
@@ -568,6 +591,61 @@ def root():
     )
 
 
+# -- the inbound opening line ----------------------------------------------
+# ConversationRelay speaks the TwiML welcomeGreeting the moment
+# an inbound call connects, before the /ws session exists — the
+# caller hears it before the brain has run a single turn. Until
+# brain 2026-12-28.8 that greeting was the static WELCOME above
+# for every caller, because TAC's channel default was the only
+# layer that ever set it; the greeting rules in TWIN_BRAIN.md
+# (.4, .5, .6) instructed a model whose first turn is a REPLY,
+# and two proof calls heard the introduction play regardless.
+#
+# The fix is at this layer: TAC calls the on_inbound_call_twiml
+# customizer while building the /voice TwiML — after the webhook
+# has named the caller, before Twilio has spoken a word — and
+# its welcome_greeting overrides the channel default for that
+# call alone. The verdict it needs is the same one
+# brain.Session.setup computes at the first prompt:
+# texting.check_optin on the caller's number, run here with
+# context="voice-twiml" so the greeting decision is in the same
+# audit log as every other opt-in decision. Branches, mirroring
+# HOW A CALL OPENS:
+#   recognized + plausible name -> "Hello, <familiar name>."
+#   recognized, name a handle   -> the standard introduction
+#     (no handle is ever spoken as a greeting; the
+#     comfortable-name ask then happens in conversation, .6)
+#   not recognized              -> the standard introduction
+# A failure here must never break the call: any exception falls
+# back to WELCOME, the greeting every call used before .8.
+
+
+def inbound_greeting(from_number):
+    """The opening line Twilio speaks for one inbound call,
+    computed in code from that caller's opt-in verdict."""
+    try:
+        verdict = texting.check_optin(
+            from_number or "", context="voice-twiml"
+        )
+    except Exception:  # noqa: BLE001 - the greeting must never break the call
+        return WELCOME
+    if verdict.get("opted_in") and verdict.get("name_plausible"):
+        familiar = texting.familiar_name(verdict.get("name") or "")
+        if familiar:
+            return f"Hello, {familiar}."
+    return WELCOME
+
+
+async def _inbound_twiml_customizer(twiml_request):
+    """TAC on_inbound_call_twiml hook: this call's welcome
+    greeting, chosen from the number in its /voice webhook.
+    Returning only welcome_greeting leaves every other TwiML
+    field to the layers below (channel defaults, TAC defaults)."""
+    return VoiceTwiMLOptionsConversationRelay(
+        welcome_greeting=inbound_greeting(twiml_request.from_number)
+    )
+
+
 # -- TAC wiring ------------------------------------------------------------
 
 voice_channel = VoiceChannel(
@@ -581,6 +659,7 @@ voice_channel = VoiceChannel(
     ),
 )
 voice_channel.on_dtmf(_on_dtmf)
+voice_channel.on_inbound_call_twiml(_inbound_twiml_customizer)
 voice_channel.on_call_ended(_sweep_once)
 tac.on_conversation_ended(_sweep_once)
 
