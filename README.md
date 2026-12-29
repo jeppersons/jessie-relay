@@ -491,6 +491,44 @@ numbers on the **opt-in list**, and consent is enforced in code
   2026-12-28.3 name rule at message-taking is unchanged.
   No new plumbing: the name was already in her opening
   context; this round tells her to use it.
+- **She knows her clients (added Dec 28, 2026, brain
+  2026-12-28.5):** the opening of a call is one decision —
+  how much does she know about the person calling? Opted-in
+  callers are in effect her clients, and recognition scales
+  with past interaction. Three parts. (1) *The precedence
+  fix:* live test calls on .4 showed her self-introduction
+  outranking the greeting — she was introducing herself as
+  Steve's assistant to Steve. The introduction lived in
+  `TWIN_SOUL.md`, which `brain.py` loads FIRST, ahead of
+  the brain; it is now explicitly the unknown-caller
+  branch and defers to `TWIN_BRAIN.md`'s HOW A CALL OPENS,
+  which states the decision tree and its precedence: a
+  recognized client is greeted, not introduced to.
+  (2) *The client brief:* for a recognized caller,
+  `phonemsg.client_brief` assembles their recent
+  interactions (the message store: messages left, texts
+  in, earlier calls), the texts actually sent to them
+  (`text-sends.jsonl`: links by label, bill links by bill,
+  meeting links by committee), and what the record shows
+  they asked about — derived only from those recorded
+  sends; there is no interests field anywhere and none is
+  invented. `brain._system_prompt` carries it beside the
+  opt-in line; it is capped at three interactions and
+  three sends, snippets clipped, so it stays a few lines
+  on every turn — never a growing history dump. A client
+  with no history gets no brief: the greeting stands
+  alone. (3) *Name quality:* a greeting is only as good
+  as the name behind it — opt-in names are derived from
+  email, and a handle like "netvisitorjb" is not a name
+  she can greet with. `texting.plausible_name` judges the
+  recorded name and the setup verdict carries the flag;
+  when it fails, `brain._optin_line` states the ask
+  instead of a greetable name, and the new
+  `save_caller_name` tool writes the name the caller says
+  they go by back through `texting.add_optin` — the same
+  append the store's `POST /optins` makes — gated on the
+  setup verdict (opted in, name implausible), the number
+  taken from the verdict, never from the tool input.
 - **Current state:** the list holds **one entry** — Steve himself,
   backed by five consent emails from his three addresses (see
   `OPTINS.md`).
