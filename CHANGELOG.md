@@ -12,6 +12,94 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-28.7 — The secretary's trees
+**December 28, 2026 · commit `dd8f7a8`**
+
+- The problem set, in Steve's terms: the greeting tree
+  worked — a decision worked out in advance, two or
+  three levels deep, beat improvising at the recurring
+  moments of a call. Those moments are the common stock
+  of every professional secretary's desk, and collecting
+  them is what this beta is for. So Steve asked what
+  other decision trees she needs; Jessie proposed six,
+  and Steve said: "I love them all. I think we go
+  ahead." This build is those six, written into
+  TWIN_BRAIN.md as THE SECRETARY'S TREES, on top of the
+  rules already there.
+- The message tree completes TAKING MESSAGES: who is
+  calling (the .3 name rule, unchanged), what it is
+  about, and then the new step — ask whether it is
+  urgent, in plain words. Before the call ends she
+  reads the message back the professional way — name,
+  callback, message — and an urgent message is filed
+  urgent, with the standing truth said out loud: the
+  line does not reach Steve instantly, and an urgent
+  flag is not a promise of instant reach.
+- The open-loop tree: when the client brief (.5) shows
+  unfinished business with this caller — a message
+  they left, a link that was sent — she closes the
+  loop early in the call, unprompted ("Did that link
+  reach you?"), speaking only for her own side of the
+  desk and never inventing an open loop the brief
+  does not show.
+- The gatekeeper tree: a caller fishing for Steve's
+  private information — his personal cell number, his
+  home address, where he is, his calendar, his
+  household — gets a plain decline that neither
+  confirms nor denies particulars, plus the
+  replacement offer, a message. The deciding line:
+  what Steve has published is public; what he hasn't,
+  she doesn't hand out.
+- The "Steve, please" tree: she cannot transfer a
+  call and never promises a callback at a particular
+  time. She branches on what the caller actually
+  needs — a question she can answer from the
+  notebooks, something to tell him (the message tree),
+  or something only Steve can do, taken as a message
+  with that said plainly. The MORE CALLER SITUATIONS
+  one-liners for wanting Steve and for personal
+  details now point at these two trees instead of
+  restating them.
+- The spell-back tree: a name, a bill number, or a
+  callback number that does not resolve cleanly —
+  garbled audio is the normal case — is spelled or
+  read back for confirmation instead of guessed
+  ("Was that Barbuto — B-A-R-B-U-T-O?"). Comprehension
+  over confidence: a confirmed near-miss beats a
+  confident wrong answer. It covers names recorded on
+  messages too.
+- The sign-off tree: on any call where something was
+  agreed or sent, she closes the business in a
+  sentence or two — what was done, what happens next,
+  the callback number she has — so the caller hangs
+  up knowing where they stand. It never follows the
+  caller's own goodbye; ENDING THE CALL still governs
+  that.
+- One mechanism: the message-filing path had no
+  urgency marker, so save_phone_message gains an
+  `urgent` input and phonemsg.save_message files the
+  record with "urgent": True on it — the flag rides
+  the record into every reader of the store, so Steve
+  sees it first. A repeat save that adds urgency to a
+  dictation already saved on the call updates the one
+  record in place (urgent_marked), like a callback
+  correction. Everything else rides existing
+  machinery: the .5 brief feeds the open-loop tree,
+  the .3 name rule and the .6 familiar name are
+  untouched, and no transaction, turn, or test cap
+  was raised.
+- Tests: test_texting.py section 20 pins each tree's
+  key wording and the two pointers; test_phonemsg.py
+  section 7 proves the urgent flag (schema, flagged
+  record, routine record unflagged, in-place urgency
+  update). Full suite against the pre-build baseline:
+  identical — the same four pre-existing failures
+  (test_client, test_tac_socket, test_tac_brief,
+  test_notebook), everything else passing.
+- Pushed before any of .5–.7 has deployed; the next
+  PULL-TEST-DEPLOY.cmd run carries all three, and the
+  proof call will hear version 2026-12-28.7.
+
 ## Brain 2026-12-28.6 — The familiar name
 **December 28, 2026 · commit `bcf228f`**
 
