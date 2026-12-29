@@ -722,7 +722,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-28.8",
+        "INSTRUCTION VERSION: 2026-12-29.1",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -759,6 +759,16 @@ def main():
         "ask who is calling and get their name",
         "do not ask again",
         "tell them the name on record for their number",
+        # Brain pins for 2026-12-29.1: the owner gate — the
+        # YOUR TOOLS calendar/email line is scoped to Steve
+        # himself, and every other caller's ask becomes the
+        # deferral plus a message that captures the request.
+        # (The gate itself is code, proven in test_tools.py
+        # section 5; these pins hold the prompt's half.)
+        "Steve's calendar and email are Steve's alone",
+        "goes through Steve himself — he checks those requests personally",
+        "I can pass yours to him and he'll get back to you",
+        "take a message that captures the request itself",
     ):
         assert pin in brain_text12, pin
     tool_names12 = {t["name"] for t in texting.TOOL_DEFINITIONS}

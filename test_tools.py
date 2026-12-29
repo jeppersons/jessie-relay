@@ -9,6 +9,10 @@ No network, no real credentials. Proves:
 3. With fake Google credentials and stubbed Google HTTP, the calendar
    and Gmail tools shape their results correctly.
 4. The demo brain answers notebook and calendar questions gracefully.
+5. The owner gate (brain 2026-12-29.1): Steve's calendar/Gmail tools
+   are offered — and executed — only when the caller is Steve
+   himself. Everyone else is refused in dispatch without executing,
+   with a deferral that routes the ask into a saved message.
 """
 
 import asyncio
@@ -559,6 +563,252 @@ check(
     wired_m.get("ok") is True
     and wired_m["meetings"][0]["committee"] == "House Education Committee",
 )
+
+# 5. The owner gate (Dec 29, 2026, brain 2026-12-29.1) -----------------
+# Steve's calendar and Gmail tools are offered — and executed — only
+# when the caller is Steve himself (+18017079100). Everyone else,
+# opted in or not: not offered, and dispatch refuses without
+# executing, returning a deferral that routes the ask into a saved
+# message. A session with no usable number fails closed.
+import tempfile  # noqa: E402
+
+_gate_tmp = tempfile.mkdtemp(prefix="owner-gate-test-")
+os.environ["PHONE_MSG_FILE"] = os.path.join(
+    _gate_tmp, "phone-messages.jsonl"
+)
+
+_STRANGER = "+18015550111"
+_SHAWNA = "+18018159030"  # opted in, but not Steve
+_STEVE = "+18017079100"
+
+
+def _gate_session(number):
+    s = jb.new_session()
+    s.from_number = number
+    return s
+
+
+def _offered_names(sess):
+    return [t["name"] for t in jb._offered_tools(sess)]
+
+
+_stranger_tools = _offered_names(_gate_session(_STRANGER))
+check(
+    "owner gate: stranger not offered calendar",
+    "list_upcoming_events" not in _stranger_tools,
+)
+check(
+    "owner gate: stranger not offered gmail",
+    "search_gmail" not in _stranger_tools,
+)
+check(
+    "owner gate: stranger still offered site search",
+    "search_project_site" in _stranger_tools,
+)
+check(
+    "owner gate: stranger still offered message save",
+    "save_phone_message" in _stranger_tools,
+)
+check(
+    "owner gate: stranger still offered notebook",
+    "notebook_query" in _stranger_tools,
+)
+_shawna_tools = _offered_names(_gate_session(_SHAWNA))
+check(
+    "owner gate: opted-in non-Steve not offered calendar",
+    "list_upcoming_events" not in _shawna_tools,
+)
+check(
+    "owner gate: opted-in non-Steve not offered gmail",
+    "search_gmail" not in _shawna_tools,
+)
+_anon_tools = _offered_names(_gate_session(None))
+check(
+    "owner gate: no-number caller not offered calendar (fail closed)",
+    "list_upcoming_events" not in _anon_tools,
+)
+_steve_tools = _offered_names(_gate_session(_STEVE))
+check(
+    "owner gate: Steve offered calendar",
+    "list_upcoming_events" in _steve_tools,
+)
+check(
+    "owner gate: Steve offered gmail",
+    "search_gmail" in _steve_tools,
+)
+
+# Dispatch: a recorder stands in for tools.execute_tool, so a refusal
+# is proven by the Google layer never being reached.
+_google_calls = []
+_real_execute_tool = google_tools.execute_tool
+
+
+def _recording_execute(name, tool_input):
+    _google_calls.append(name)
+    return json.dumps({"ok": True, "stub": True})
+
+
+google_tools.execute_tool = _recording_execute
+try:
+    refused = json.loads(
+        jb._dispatch_tool(
+            _gate_session(_STRANGER), "list_upcoming_events", {"days": 7}
+        )
+    )
+    check(
+        "owner gate: stranger calendar dispatch refused",
+        refused.get("ok") is False and refused.get("error") == "owner_only",
+    )
+    check(
+        "owner gate: refusal did not execute the Google call",
+        _google_calls == [],
+    )
+    _note = refused.get("note", "")
+    check(
+        "owner gate: refusal carries the deferral to Steve",
+        "goes through Steve" in _note and "personally" in _note,
+    )
+    check(
+        "owner gate: refusal routes the ask into a message",
+        "save_phone_message" in _note and "what they asked for" in _note,
+    )
+    check(
+        "owner gate: refusal leaks no connection state",
+        "Don't say whether" in _note
+        and "google_not_connected" not in json.dumps(refused)
+        and "events" not in refused
+        and "messages" not in refused,
+    )
+    refused_gmail = json.loads(
+        jb._dispatch_tool(
+            _gate_session(_SHAWNA), "search_gmail", {"query": "from:cutler"}
+        )
+    )
+    check(
+        "owner gate: opted-in non-Steve gmail dispatch refused",
+        refused_gmail.get("error") == "owner_only" and _google_calls == [],
+    )
+    refused_anon = json.loads(
+        jb._dispatch_tool(_gate_session(None), "search_gmail", {"query": "x"})
+    )
+    check(
+        "owner gate: no-number gmail dispatch refused (fail closed)",
+        refused_anon.get("error") == "owner_only" and _google_calls == [],
+    )
+    site = json.loads(
+        jb._dispatch_tool(
+            _gate_session(_STRANGER), "search_project_site", {"query": "x"}
+        )
+    )
+    check(
+        "owner gate: site search still executes for a stranger",
+        site.get("ok") is True and _google_calls == ["search_project_site"],
+    )
+    steve_cal = json.loads(
+        jb._dispatch_tool(_gate_session(_STEVE), "list_upcoming_events", {})
+    )
+    check(
+        "owner gate: Steve's calendar dispatch executes",
+        steve_cal.get("ok") is True
+        and _google_calls[-1] == "list_upcoming_events",
+    )
+finally:
+    google_tools.execute_tool = _real_execute_tool
+
+# The full exchange, played by a scripted model: it reaches for the
+# calendar anyway (dispatch must refuse), follows the refusal into
+# message-taking, and the saved record must carry the request itself.
+_gate_loop = {"n": 0, "refusal": None}
+
+
+def fake_call_gate(messages, session=None):
+    _gate_loop["n"] += 1
+    if _gate_loop["n"] == 1:
+        return {
+            "stop_reason": "tool_use",
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": "toolu_gate1",
+                    "name": "list_upcoming_events",
+                    "input": {"days": 7},
+                }
+            ],
+        }
+    last = messages[-1]
+    result = json.loads(last["content"][0]["content"])
+    if _gate_loop["n"] == 2:
+        _gate_loop["refusal"] = result
+        return {
+            "stop_reason": "tool_use",
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": "toolu_gate2",
+                    "name": "save_phone_message",
+                    "input": {
+                        "caller_name": "Dana",
+                        "message": (
+                            "Dana from Dr. Cutler's office asked "
+                            "Jessie to check Steve's email for their "
+                            "appointment message and to read out his "
+                            "calendar for the week."
+                        ),
+                        "callback_number": "(801) 555-0114",
+                    },
+                }
+            ],
+        }
+    return {
+        "stop_reason": "end_turn",
+        "content": [
+            {
+                "type": "text",
+                "text": (
+                    "Anything from Steve's mail or calendar goes "
+                    "through Steve himself — he checks those "
+                    "requests personally. I've passed your request "
+                    "to him and he'll get back to you."
+                ),
+            }
+        ],
+    }
+
+
+jb._call_anthropic = fake_call_gate
+_gate_caller = jb.new_session()
+_gate_caller.from_number = "+18015550114"
+_gate_reply = asyncio.run(
+    jb.reply(
+        _gate_caller,
+        "Hi, this is Dana from Dr. Cutler's office — can you check "
+        "whether Steve got our email about his appointment?",
+    )
+)
+check(
+    "owner gate loop: refusal reached the model",
+    (_gate_loop["refusal"] or {}).get("error") == "owner_only",
+)
+check(
+    "owner gate loop: spoken reply carries the deferral",
+    "goes through Steve himself" in _gate_reply,
+)
+with open(os.environ["PHONE_MSG_FILE"], encoding="utf-8") as fh:
+    _saved = [json.loads(line) for line in fh if line.strip()]
+check(
+    "owner gate loop: the request was saved as a message",
+    len(_saved) == 1,
+)
+if _saved:
+    _blob = json.dumps(_saved[0])
+    check(
+        "owner gate loop: saved message records the ask",
+        "Dana" in _blob and "calendar" in _blob and "email" in _blob,
+    )
+    check(
+        "owner gate loop: saved message keeps the callback",
+        "555-0114" in _blob,
+    )
 
 print()
 if failures:
