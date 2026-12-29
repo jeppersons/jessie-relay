@@ -545,6 +545,45 @@ numbers on the **opt-in list**, and consent is enforced in code
   name they are familiar with, the one they are
   comfortable sharing — and `save_caller_name` saves
   what they offer.
+- **The secretary's trees (added Dec 28, 2026, brain
+  2026-12-28.7):** the greeting tree proved the pattern —
+  pre-worked handling, decided in advance — and Steve
+  asked for the same treatment for the rest of the call.
+  `TWIN_BRAIN.md`'s THE SECRETARY'S TREES carries six.
+  *The message tree* completes TAKING MESSAGES: urgency
+  is asked in plain words, the message is read back —
+  name, callback, message — before it is filed, and an
+  urgent message is filed urgent (below). *The open-loop
+  tree:* when the client brief shows unfinished business
+  — a message left, a link sent — she closes the loop
+  early in the call, unprompted, from what the brief
+  actually shows and never an invented loop. *The
+  gatekeeper tree:* a caller fishing for Steve's private
+  information — his personal number, address, where he
+  is, his calendar, his household — gets a plain decline
+  that neither confirms nor denies particulars, plus the
+  replacement offer, a message; the line is that what
+  Steve has published is public and what he hasn't, she
+  doesn't hand out. *The "Steve, please" tree:* he is
+  not on this line and she cannot transfer; she branches
+  on what the caller needs — a question she can answer,
+  something to tell him (a message), or something only
+  Steve can do (a message, stated plainly). *The
+  spell-back tree:* a name, bill number or callback
+  number that won't resolve cleanly is spelled or read
+  back for confirmation instead of guessed — a confirmed
+  near-miss beats a confident wrong answer — including
+  names recorded on messages. *The sign-off tree:* when
+  something was agreed or sent, she closes in a sentence
+  or two — what was done, what happens next, the
+  callback number on record — so the caller hangs up
+  knowing where they stand; it never follows the
+  caller's own goodbye. One mechanism rides along:
+  `save_phone_message` gains an `urgent` input, and
+  `phonemsg.save_message` files an urgent record with
+  `"urgent": True` on it, so the flag reaches every
+  reader of the store; a repeat save that adds urgency
+  updates the one record in place.
 - **Current state:** the list holds **one entry** — Steve himself,
   backed by five consent emails from his three addresses (see
   `OPTINS.md`).
