@@ -105,6 +105,27 @@ Proves:
     name. An unrecognized caller gets the standard
     greeting, no name, and the 2026-12-28.3 name rule at
     message-taking is unchanged.
+18. She knows her clients (Dec 28, 2026, brain
+    2026-12-28.5): one problem set, three parts. (a) The
+    precedence fix: TWIN_SOUL's self-introduction — loaded
+    first — was outranking brain .4's greeting, so a
+    recognized caller got introduced to instead of greeted;
+    the soul's introduction is now the unknown-caller
+    branch and defers to HOW A CALL OPENS, which states
+    the recognition decision tree and its precedence.
+    (b) The client brief: phonemsg.client_brief assembles
+    a recognized caller's recent interactions, texts sent
+    and recorded interests from the line's own records
+    (the message store + text-sends.jsonl), capped at
+    three and three, gated on the setup verdict, and
+    brain._system_prompt carries it beside the opt-in
+    line. (c) Name quality: texting.plausible_name flags
+    a recorded name that reads like an email handle in
+    the setup verdict; the prompt states the ask instead
+    of the greeting, and save_caller_name writes the
+    caller's chosen name back through texting.add_optin
+    — gated on the verdict (opted in, name implausible),
+    the number taken from the verdict, never the input.
 """
 
 import json
@@ -655,7 +676,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-28.4",
+        "INSTRUCTION VERSION: 2026-12-28.5",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -922,6 +943,208 @@ def main():
     print("17. greeted by name: HOW A CALL OPENS pins OK — a "
           "recognized caller is greeted by name; an unknown "
           "caller gets the standard greeting, no name")
+
+    # 18. She knows her clients (Dec 28, 2026, brain
+    # 2026-12-28.5). (a) The precedence fix, as wording
+    # pins: TWIN_SOUL's introduction — loaded first — was
+    # outranking .4's greeting; it is now the
+    # unknown-caller branch and defers to the brain, whose
+    # HOW A CALL OPENS states the recognition tree.
+    soul_text18 = open(
+        os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "TWIN_SOUL.md"
+        ),
+        encoding="utf-8",
+    ).read()
+    for pin in (
+        "it outranks this bullet",
+        "is greeted, not introduced to",
+        "The introduction is for a caller you do NOT know",
+    ):
+        assert pin in soul_text18, pin
+    for pin in (
+        "This section outranks the introduction in your soul file",
+        "Recognition scales with past interaction",
+        "Opted-in callers are in effect your clients",
+        "Do not introduce yourself to a client",
+        "save_caller_name",
+        "CLIENT BRIEF",
+        "picked up where they left off, not started over",
+    ):
+        assert pin in brain_text12, pin
+    print("18a. recognition tree: TWIN_SOUL's introduction "
+          "defers to HOW A CALL OPENS; the tree, the brief "
+          "and the handle-name ask are pinned")
+
+    # (b) Name quality: the plausibility rules, and the
+    # flag riding the setup verdict.
+    for good18 in ("Steve Jepperson", "Shawna Stewart",
+                   "Stephan", "John", "Mary-Jane", "O'Brien"):
+        assert texting.plausible_name(good18), good18
+    for bad18 in ("netvisitorjb", "bob123", "", "x",
+                  "jb@msn", "alexander"):
+        assert not texting.plausible_name(bad18), bad18
+    texting.add_optin("netvisitorjb", "+18015550123", source="test-18")
+    verdict18 = texting.check_optin("+18015550123", context="test-18")
+    assert verdict18["opted_in"], verdict18
+    assert verdict18["name"] == "netvisitorjb", verdict18
+    assert verdict18["name_plausible"] is False, verdict18
+    verdict18_steve = texting.check_optin(
+        "+18017079100", context="test-18"
+    )
+    assert verdict18_steve["name_plausible"] is True, verdict18_steve
+    print("18b. name quality: plausible_name pins OK; a "
+          "handle on record is flagged in the verdict, a "
+          "real name is not")
+
+    # (c) The ask in the prompt, and the write-back. The
+    # message store is sandboxed from here on (the brief
+    # tests below need it, and call logging derives its
+    # path from it too).
+    import phonemsg as phonemsg18
+
+    _TMP18 = tempfile.mkdtemp(prefix="texting-test-18-")
+    os.environ["PHONE_MSG_FILE"] = os.path.join(
+        _TMP18, "phone-messages.jsonl"
+    )
+    jb18 = brain_mod.JessieBrain()
+    sess18 = brain_mod.Session()
+    sess18.from_number = "+18015550123"
+    sess18.call_sid = "CA-test-18"
+    sess18.caller_optin = verdict18
+    prompt18 = jb18._system_prompt(sess18)
+    assert "does not look like a name a person goes by" in prompt18, prompt18
+    assert "save_caller_name" in prompt18, prompt18
+    assert "under the name netvisitorjb" not in prompt18, prompt18
+    out18 = json.loads(
+        jb18._run_tool(sess18, "save_caller_name", {"name": "John"})
+    )
+    assert out18["ok"] is True and out18["saved"] is True, out18
+    assert sess18.caller_optin["name"] == "John", sess18.caller_optin
+    verdict18_after = texting.check_optin(
+        "+18015550123", context="test-18"
+    )
+    assert verdict18_after["name"] == "John", verdict18_after
+    assert verdict18_after["name_plausible"] is True, verdict18_after
+    # The gates: no renaming a caller the line already
+    # knows properly, and no record write for a stranger.
+    out18b = json.loads(
+        jb18._run_tool(sess18, "save_caller_name", {"name": "Johnny"})
+    )
+    assert out18b["ok"] is False, out18b
+    assert out18b["error"] == "name_already_plausible", out18b
+    sess18_stranger = brain_mod.Session()
+    sess18_stranger.from_number = "+18015559999"
+    sess18_stranger.caller_optin = {
+        "number": "+18015559999", "opted_in": False,
+        "name": "", "name_plausible": False, "context": "test-18",
+    }
+    out18c = json.loads(
+        jb18._run_tool(
+            sess18_stranger, "save_caller_name", {"name": "John"}
+        )
+    )
+    assert out18c["ok"] is False, out18c
+    assert out18c["error"] == "not_opted_in", out18c
+    print("18c. name write-back: the prompt states the ask "
+          "for a handle; save_caller_name lands 'John' on "
+          "the record through the opt-in store; the gates "
+          "refuse a rename and a stranger")
+
+    # (d) The client brief: assembled from the store and
+    # the sends ledger for THIS number only, capped at
+    # three and three; field reports, the current call,
+    # other callers and failed sends are all excluded.
+    def rec18(**kw):
+        base18 = {
+            "id": "x", "ts": "2026-12-10T10:00:00-07:00",
+            "ts_utc": "", "caller_number": "+18015550123",
+            "call_sid": "CA-old", "caller_name": "John",
+            "callback_number": "", "message": "",
+            "source": "in-call-tool",
+        }
+        base18.update(kw)
+        return base18
+
+    records18 = [
+        rec18(ts="2026-12-10T10:00:00-07:00", call_sid="CA-old-1",
+              message="M-one oldest, about the workshop"),
+        rec18(ts="2026-12-12T10:00:00-07:00", call_sid="CA-old-2",
+              message="M-two, about the agenda"),
+        rec18(ts="2026-12-15T10:00:00-07:00", call_sid="CA-old-3",
+              kind="call_log", source="call-log", duration=95,
+              message="Call — no message left."),
+        rec18(ts="2026-12-18T10:00:00-07:00", call_sid="CA-old-4",
+              source="inbound-sms",
+              message="M-four, texting about the hearing"),
+        rec18(ts="2026-12-20T10:00:00-07:00", call_sid="CA-old-5",
+              message="M-five newest, about the notebook"),
+        rec18(ts="2026-12-21T10:00:00-07:00", call_sid="CA-old-6",
+              kind="field_report", source="field-report-sweep",
+              message="Field report — a call that went wrong."),
+        rec18(ts="2026-12-22T10:00:00-07:00", call_sid="CA-test-18",
+              message="current call words, not history"),
+        rec18(ts="2026-12-19T10:00:00-07:00", call_sid="CA-old-7",
+              caller_number="+18015559999",
+              message="someone else's private words"),
+    ]
+    with open(os.environ["PHONE_MSG_FILE"], "w", encoding="utf-8") as fh:
+        for r18 in records18:
+            fh.write(json.dumps(r18) + "\n")
+    sends18 = [
+        {"to": "+18015550123", "link": "welcome", "ok": True,
+         "sid": "SM1", "ts": "2026-12-11T10:00:00-07:00"},
+        {"to": "+18015550123", "bill": "HB 273", "ok": True,
+         "sid": "SM2", "ts": "2026-12-16T10:00:00-07:00"},
+        {"to": "+18015550123", "link": "karellen_welcome",
+         "ok": True, "sid": "SM3", "ts": "2026-12-19T10:00:00-07:00"},
+        {"to": "+18015550123", "link": "front_door", "ok": True,
+         "sid": "SM4", "ts": "2026-12-21T10:00:00-07:00"},
+        {"to": "+18015550123", "link": "bottle", "ok": False,
+         "error": "twilio_error", "ts": "2026-12-22T10:00:00-07:00"},
+        {"to": "+18015559999", "link": "welcome", "ok": True,
+         "sid": "SM5", "ts": "2026-12-20T10:00:00-07:00"},
+    ]
+    with open(
+        os.path.join(_TMP18, "text-sends.jsonl"), "w", encoding="utf-8"
+    ) as fh:
+        for s18 in sends18:
+            fh.write(json.dumps(s18) + "\n")
+    brief18 = phonemsg18.client_brief(sess18)
+    assert brief18.startswith("CLIENT BRIEF"), brief18
+    assert "M-five newest, about the notebook" in brief18, brief18
+    assert "M-four, texting about the hearing" in brief18, brief18
+    assert "called this line (95 seconds)" in brief18, brief18
+    assert "M-two, about the agenda" not in brief18, brief18
+    assert "M-one oldest" not in brief18, brief18
+    assert "Field report" not in brief18, brief18
+    assert "current call words" not in brief18, brief18
+    assert "someone else's private words" not in brief18, brief18
+    assert "Karellen's welcome page" in brief18, brief18
+    assert "the Legislature links for HB 273" in brief18, brief18
+    assert "the front door" in brief18, brief18
+    assert "the welcome page" not in brief18, brief18
+    assert "Jessie in the Bottle" not in brief18, brief18
+    assert "What the record shows they have asked about:" in brief18, brief18
+    # The prompt carries the brief for this client (the
+    # assembled block, headed by his name — the bare words
+    # CLIENT BRIEF also live in the brain text itself)...
+    assert "CLIENT BRIEF — John" in jb18._system_prompt(sess18)
+    # ...and no brief exists for a stranger, or for a
+    # recognized client with no history on the record.
+    assert phonemsg18.client_brief(sess18_stranger) == ""
+    sess18_new = brain_mod.Session()
+    sess18_new.from_number = "+18015550124"
+    sess18_new.caller_optin = {
+        "number": "+18015550124", "opted_in": True,
+        "name": "New Client", "name_plausible": True,
+        "context": "test-18",
+    }
+    assert phonemsg18.client_brief(sess18_new) == ""
+    assert "CLIENT BRIEF — New Client" not in jb18._system_prompt(sess18_new)
+    print("18d. client brief: three-and-three caps, "
+          "exclusions, derived interests, prompt carriage, "
+          "and empty for strangers and history-free clients")
 
     print("ALL TEXTING TESTS PASSED")
 
