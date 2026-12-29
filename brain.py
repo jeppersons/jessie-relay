@@ -628,20 +628,36 @@ class JessieBrain:
                     "NOT greet them by it and do not use it as "
                     "their name. Open warmly, without a name, and "
                     "early in the opening ask, naturally, what "
-                    "name they go by. When they tell you, call "
-                    "save_caller_name with the name they gave — "
+                    "name they are comfortable being called — "
+                    "the name they are familiar with, the one "
+                    "they are comfortable sharing on this line. "
+                    "When they tell you, call save_caller_name "
+                    "with the name they gave — "
                     "it is written back to the opt-in record, so "
                     "every later call greets them properly — and "
                     "use the name they gave for the rest of this "
                     "call."
                     + send_guidance
                 )
+            # Familiar greeting (brain 2026-12-28.6): the
+            # record holds the full name, but the spoken
+            # greeting uses the familiar form — the first
+            # name — stated here so she does not have to
+            # derive it.
+            familiar = texting.familiar_name(name)
             return (
                 "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
                 "CONNECTED: the number the person on this call is "
                 "using IS on your text opt-in list, under the name "
                 + name
-                + "."
+                + ". Greet them by the familiar name — \""
+                + familiar
+                + "\", their first name: the full name on record "
+                "is how the record and their messages name them, "
+                "but the spoken greeting is a hello, not a "
+                "summons — \"Hello, "
+                + familiar
+                + ".\""
                 + send_guidance
             )
         return (
