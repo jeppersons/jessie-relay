@@ -12,6 +12,34 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-28.4 — Greeted by name
+**December 28, 2026 · commit `6c430b3`**
+
+- The idea, in Steve's terms: she already knows who is
+  calling before she says hello. The caller's number is
+  checked against the opt-in list in code when the call
+  connects (`texting.check_optin`, run at call setup),
+  and the verdict stated in her instructions for the
+  call (`brain._optin_line`) carries the name held for
+  that number — she starts every call already knowing
+  it. A recognized caller should hear that: the hello
+  should carry their name.
+- The greeting rule (TWIN_BRAIN.md, new section HOW A
+  CALL OPENS). When the caller's number IS on the
+  opt-in list and a name is on record for it, she opens
+  the call by greeting them by name — "Hello, <name>."
+  When the caller is NOT on the list, the standard
+  greeting stands, no name — and the name rule from
+  brain 2026-12-28.3 is unchanged: at message-taking,
+  she asks who is calling. No new plumbing: the name
+  was already in her opening context; this round only
+  tells her to use it in the greeting.
+- Tests. `test_texting` pins the new version and gains
+  section 17: the HOW A CALL OPENS greeting pins in
+  TWIN_BRAIN.md.
+
+---
+
 ## Brain 2026-12-28.3 — A name on every message, and no giggle
 **December 28, 2026 · commit `524a767`**
 
