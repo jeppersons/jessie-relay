@@ -599,18 +599,50 @@ class JessieBrain:
             return ""
         if verdict.get("opted_in"):
             name = verdict.get("name") or "that name"
-            return (
-                "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
-                "CONNECTED: the number the person on this call is "
-                "using IS on your text opt-in list, under the name "
-                + name
-                + ". If they ask for one of the approved links by "
+            send_guidance = (
+                " If they ask for one of the approved links by "
                 "text, use the send_link_text tool; for a bill's "
                 "Legislature links use text_bill_links, and for a "
                 "committee meeting's link use text_meeting_link — "
                 "each texts this number under this verdict. There "
                 "is no second check, and they cannot text any "
                 "other number."
+            )
+            if verdict.get("name") and not verdict.get(
+                "name_plausible", True
+            ):
+                # Name quality (brain 2026-12-28.5): the number
+                # is a client's, but the recorded name is a
+                # derived handle, not a name — the greeting tree
+                # (HOW A CALL OPENS) asks for the real one here.
+                return (
+                    "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
+                    "CONNECTED: the number the person on this call "
+                    "is using IS on your text opt-in list — but "
+                    "the name on record for it, \""
+                    + name
+                    + "\", does not look like a name a person "
+                    "goes by. It reads like an email handle, "
+                    "because the name was derived from their "
+                    "opt-in email and nobody ever asked them. Do "
+                    "NOT greet them by it and do not use it as "
+                    "their name. Open warmly, without a name, and "
+                    "early in the opening ask, naturally, what "
+                    "name they go by. When they tell you, call "
+                    "save_caller_name with the name they gave — "
+                    "it is written back to the opt-in record, so "
+                    "every later call greets them properly — and "
+                    "use the name they gave for the rest of this "
+                    "call."
+                    + send_guidance
+                )
+            return (
+                "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
+                "CONNECTED: the number the person on this call is "
+                "using IS on your text opt-in list, under the name "
+                + name
+                + "."
+                + send_guidance
             )
         return (
             "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
@@ -636,16 +668,30 @@ class JessieBrain:
             "Steve."
         )
 
+    def _client_brief(self, session):
+        """The CLIENT BRIEF for a recognized caller (brain
+        2026-12-28.5): this client's recent interactions,
+        texts sent, and recorded interests, assembled in code
+        by phonemsg.client_brief from the line's own records —
+        the history behind the greeting decision (HOW A CALL
+        OPENS). Empty for a caller who is not on the list and
+        for a client with no earlier contact on the record."""
+        return phonemsg.client_brief(session)
+
     def _system_prompt(self, session):
         """SYSTEM_PROMPT, plus today's date (computed fresh per
-        session, Denver time — see _today_line) and — on an outbound
-        call — the brief she was given when the call was placed, so
-        her first real reply opens with the purpose instead of a
-        generic hello."""
+        session, Denver time — see _today_line), the opt-in
+        verdict line, a recognized caller's client brief, and —
+        on an outbound call — the brief she was given when the
+        call was placed, so her first real reply opens with the
+        purpose instead of a generic hello."""
         prompt = SYSTEM_PROMPT + "\n\n" + _today_line()
         optin_line = self._optin_line(session)
         if optin_line:
             prompt += "\n\n" + optin_line
+        client_brief = self._client_brief(session)
+        if client_brief:
+            prompt += "\n\n" + client_brief
         brief = (getattr(session, "brief", "") or "").strip()
         if not brief:
             return prompt
@@ -940,6 +986,15 @@ class JessieBrain:
             )
             return
 
+        if name == "save_caller_name":
+            callog.log_action(
+                session, name,
+                "executed" if parsed.get("ok") else "error",
+                "name-quality gate (setup verdict in phonemsg)",
+                saved_name=parsed.get("name", ""), error=error,
+            )
+            return
+
         # Everything else is a Google tool (calendar / Gmail /
         # site search) via tools.execute_tool.
         if parsed.get("ok"):
@@ -995,6 +1050,12 @@ class JessieBrain:
             # (the caller number comes from it, never from the tool
             # input) and the opt-in gate lives in phonemsg/texting.
             return phonemsg.execute_recall(session, tool_input)
+        if name == "save_caller_name":
+            # Mailbox module again: the write-back needs the
+            # session (the record it lands on comes from its
+            # setup verdict, never from the tool input) and the
+            # gates live in phonemsg/texting.
+            return phonemsg.execute_name_save(session, tool_input)
         if name == "send_link_text":
             return texting.execute_send(session, tool_input)
         if name == "text_bill_links":
