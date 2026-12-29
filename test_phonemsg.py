@@ -18,6 +18,13 @@ sink POST is exercised against a local stub HTTP server. Proves:
    kind "call_log", duration carried), a repeat for the same
    call sid writes nothing, and recall never returns a
    call-log record as if it were a caller's message.
+7. The urgent flag (Dec 28, 2026, brain 2026-12-28.7):
+   save_phone_message carries an urgent input; a save with
+   urgent=True files the record with "urgent": True on it and
+   the result says so, a routine record carries no flag, and
+   a repeat save that adds urgency to a dictation already
+   saved on the call updates the one record in place
+   (urgent_marked=True) instead of writing a second.
 """
 
 import asyncio
@@ -283,6 +290,96 @@ check(
     len(prior) > 0
     and all("call —" not in (p["message"] or "").lower() for p in prior),
 )
+
+# 7. The urgent flag (Dec 28, 2026, brain 2026-12-28.7): the
+# message tree asks whether a message is urgent; when the
+# caller says it is, the record is filed with the flag on it
+# so Steve sees the flag first. The tool schema carries the
+# input; a routine record carries no flag; a repeat save
+# that adds urgency updates the one record in place.
+tool_def = next(
+    t for t in phonemsg.TOOL_DEFINITIONS if t["name"] == "save_phone_message"
+)
+check(
+    "tool schema carries the urgent input",
+    "urgent" in tool_def["input_schema"]["properties"],
+)
+urgent_session = FakeSession()
+urgent_session.call_sid = "CAtest-urgent-01"
+res = json.loads(
+    phonemsg.execute_save(
+        urgent_session,
+        {
+            "caller_name": "Urgent Tester",
+            "message": "The hearing room changed, tell Steve today.",
+            "urgent": True,
+        },
+    )
+)
+check("urgent save ok", res.get("ok") is True and res.get("saved") is True)
+check("urgent result carries the flag", res.get("urgent") is True)
+check("urgent noted for the model", "URGENT flag" in res.get("note", ""))
+recs = [
+    m
+    for m in phonemsg.read_messages(limit=1000)
+    if m["call_sid"] == "CAtest-urgent-01"
+]
+check("one urgent record written", len(recs) == 1)
+if recs:
+    check("record carries urgent True", recs[0].get("urgent") is True)
+routine_session = FakeSession()
+routine_session.call_sid = "CAtest-urgent-02"
+res = json.loads(
+    phonemsg.execute_save(
+        routine_session,
+        {"caller_name": "Routine Tester", "message": "No rush at all on this one."},
+    )
+)
+check("routine save ok", res.get("ok") is True and res.get("saved") is True)
+check("routine result carries no flag", res.get("urgent") is not True)
+recs = [
+    m
+    for m in phonemsg.read_messages(limit=1000)
+    if m["call_sid"] == "CAtest-urgent-02"
+]
+if recs:
+    check("routine record carries no flag", "urgent" not in recs[0])
+late_session = FakeSession()
+late_session.call_sid = "CAtest-urgent-03"
+first = json.loads(
+    phonemsg.execute_save(
+        late_session,
+        {"caller_name": "Late Flag", "message": "Actually this one is time sensitive."},
+    )
+)
+check("first save ok", first.get("ok") is True and first.get("saved") is True)
+before = len(phonemsg.read_messages(limit=1000))
+second = json.loads(
+    phonemsg.execute_save(
+        late_session,
+        {
+            "caller_name": "Late Flag",
+            "message": "Actually this one is time sensitive.",
+            "urgent": True,
+        },
+    )
+)
+check(
+    "repeat save adding urgency updates in place",
+    second.get("ok") is True and second.get("urgent_marked") is True,
+)
+check(
+    "urgency update wrote no second record",
+    len(phonemsg.read_messages(limit=1000)) == before,
+)
+recs = [
+    m
+    for m in phonemsg.read_messages(limit=1000)
+    if m["call_sid"] == "CAtest-urgent-03"
+]
+check("still exactly one record for the call", len(recs) == 1)
+if recs:
+    check("the one record now carries the flag", recs[0].get("urgent") is True)
 
 print()
 if failures:
