@@ -458,6 +458,24 @@ numbers on the **opt-in list**, and consent is enforced in code
   `texting.OPEN_LINKS` — textable without an opt-in, and
   unpromoted: she sends it only when a caller asks for more
   about Karellen.
+- **A name on every message, and no giggle (added Dec 28,
+  2026, brain 2026-12-28.3):** two field problems from
+  Steve's Dec 28 proof call, fixed in the brain material.
+  Messages were arriving without a caller's name attached,
+  and a message Steve cannot put a name to is a message he
+  cannot return — so TAKING MESSAGES in `TWIN_BRAIN.md` now
+  splits on whether the line knows the caller: a caller whose
+  number is not on the opt-in list is asked who is calling
+  and the name goes on the message, every time; a caller on
+  the list is not asked again — their identity was checked
+  through that number, the setup verdict already states the
+  name held for it in her instructions for the call, and she
+  can tell them who we have them as if they ask. And Steve
+  heard the twin giggle at the end of some sentences on the
+  proof call and did not need it: the register line in
+  `TWIN_SOUL.md` drops its old "Laughing is fine" license and
+  states the delivery flat — warm and friendly in a level
+  voice, no giggling or laughing at the ends of sentences.
 - **Current state:** the list holds **one entry** — Steve himself,
   backed by five consent emails from his three addresses (see
   `OPTINS.md`).
