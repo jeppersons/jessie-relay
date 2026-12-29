@@ -12,6 +12,51 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-28.3 — A name on every message, and no giggle
+**December 28, 2026 · commit `524a767`**
+
+- The problem set, in plain terms — two field problems,
+  both surfaced by Steve's own calls on Dec 28, 2026.
+  First: messages were arriving on Steve's desk without a
+  caller's name attached, and a message he cannot put a
+  name to is a message he cannot return. Second: on his
+  Dec 28 proof call, Steve heard the twin giggle at the
+  end of some sentences; he did not need the giggle, and
+  asked whether something in her prompting was inviting
+  it. Something was.
+- The name rule (TWIN_BRAIN.md, TAKING MESSAGES). A
+  message should carry a name, and whose name she asks
+  for now depends on whether the line already knows the
+  caller. A caller whose number is NOT on the opt-in
+  list is asked who is calling, and the name goes on the
+  message, every time. A caller whose number IS on the
+  list is not asked again: their identity was already
+  checked through that number, the setup verdict
+  (`texting.check_optin`, stated in her instructions for
+  the call by `brain._optin_line`) already carries the
+  name held for it, she saves the message under that
+  name, and if they ask who we have them as, she tells
+  them the name on record for their number.
+- The giggle (TWIN_SOUL.md, the register line). The old
+  line opened "Laughing is fine and a joke is welcome
+  when it lands" — a standing license to laugh, and the
+  likeliest invitation behind what Steve heard. The
+  license is removed. The line now reads: a joke is
+  welcome when it lands, but deliver it straight, in a
+  warm, friendly, level voice: no giggling or laughing
+  — not to fill a pause, not to soften a sentence, and
+  never tacked onto the end of one. The humor is carried
+  by the words, not by laughter. No voice or TTS setting
+  invited laughter; the register line was the only
+  wording that did.
+- Tests. `test_texting` pins the new version, gains pins
+  for the name rule among section 12's brain pins, and
+  gains section 16: the TWIN_SOUL register pins,
+  including that "Laughing is fine" no longer appears
+  anywhere in the file.
+
+---
+
 ## Brain 2026-12-28.2 — Karellen's welcome page joins the link kit
 **December 28, 2026 · commit `04ba2aa`**
 
