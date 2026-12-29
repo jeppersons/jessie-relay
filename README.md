@@ -529,6 +529,22 @@ numbers on the **opt-in list**, and consent is enforced in code
   append the store's `POST /optins` makes — gated on the
   setup verdict (opted in, name implausible), the number
   taken from the verdict, never from the tool input.
+- **The familiar name (added Dec 28, 2026, brain
+  2026-12-28.6):** .5's greeting used the full recorded
+  name — "Hello, Steve Jepperson" — which reads as a
+  summons, not a hello. The greeting now uses the
+  familiar form, the first name: `texting.familiar_name`
+  takes the recorded name's first token, and the
+  greeting name stated in HOW A CALL OPENS, in
+  `brain._optin_line` and in the client brief's heading
+  is "Hello, Steve." The full name stays whole on the
+  record and in message attribution; a single-token
+  name ("Stephan") is its own familiar form. The
+  handle-name ask is framed the same way: she asks what
+  name the caller is comfortable being called — the
+  name they are familiar with, the one they are
+  comfortable sharing — and `save_caller_name` saves
+  what they offer.
 - **Current state:** the list holds **one entry** — Steve himself,
   backed by five consent emails from his three addresses (see
   `OPTINS.md`).
