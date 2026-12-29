@@ -86,6 +86,16 @@ Proves:
     it). OPEN_LINKS is exactly {optin_form, welcome,
     karellen_welcome} and a gated link still refuses for the
     same stranger.
+16. A name on every message, and no giggle (Dec 28, 2026,
+    brain 2026-12-28.3): brain-text pins only. TWIN_BRAIN's
+    TAKING MESSAGES carries the two-sided name rule — a
+    caller the line does not know is asked who is calling,
+    because a message should carry a name; a caller on the
+    opt-in list is not asked again, and may be told the name
+    on record for their number. TWIN_SOUL's register line
+    drops its old "Laughing is fine" license and pins the
+    delivery instead: warm, friendly, level — no giggling or
+    laughing at the ends of sentences.
 """
 
 import json
@@ -636,7 +646,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-28.2",
+        "INSTRUCTION VERSION: 2026-12-28.3",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -665,6 +675,14 @@ def main():
         "Jessie checks every request herself, adds the number to the list, and confirms",
         "the number comes off the list in code, right away",
         "mtolympusproject.org/opt-in/",
+        # Brain pins for 2026-12-28.3: the two-sided name rule
+        # in TAKING MESSAGES — ask a caller the line does not
+        # know; never re-ask a caller on the list.
+        "A message should carry a name",
+        "Steve cannot return a message he cannot put a name to",
+        "ask who is calling and get their name",
+        "do not ask again",
+        "tell them the name on record for their number",
     ):
         assert pin in brain_text12, pin
     tool_names12 = {t["name"] for t in texting.TOOL_DEFINITIONS}
@@ -846,6 +864,32 @@ def main():
           "a non-opted-in number, direct and under an OFF "
           "verdict; OPEN_LINKS is exactly {optin_form, welcome, "
           "karellen_welcome}; gated links refuse")
+
+    # 16. A name on every message, and no giggle (Dec 28, 2026,
+    # brain 2026-12-28.3): the register line lives in
+    # TWIN_SOUL.md, not the brain — pin it there. The old
+    # "Laughing is fine" license is gone, and the delivery is
+    # stated flat: warm, friendly, level, no giggling or
+    # laughing at the ends of sentences. (The brain side of
+    # this round — the version stamp and the TAKING MESSAGES
+    # name rule — is pinned in section 12's brain pins.)
+    soul_text16 = open(
+        os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "TWIN_SOUL.md"
+        ),
+        encoding="utf-8",
+    ).read()
+    for pin in (
+        "no giggling or laughing",
+        "never tacked onto the end of one",
+        "The humor is carried by the words, not by laughter",
+        "warm, friendly, level voice",
+    ):
+        assert pin in soul_text16, pin
+    assert "Laughing is fine" not in soul_text16, soul_text16
+    print("16. no giggle: TWIN_SOUL register pins OK — the "
+          "'Laughing is fine' license is gone; delivery is "
+          "warm, friendly, level, no giggling or laughing")
 
     print("ALL TEXTING TESTS PASSED")
 
