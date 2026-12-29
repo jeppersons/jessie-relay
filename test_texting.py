@@ -96,6 +96,15 @@ Proves:
     drops its old "Laughing is fine" license and pins the
     delivery instead: warm, friendly, level — no giggling or
     laughing at the ends of sentences.
+17. Greeted by name (Dec 28, 2026, brain 2026-12-28.4):
+    brain-text pins only. She already knows who is calling
+    before she says hello — the setup verdict in her
+    instructions for the call states the opt-in name held
+    for the caller's number — so TWIN_BRAIN's HOW A CALL
+    OPENS has her open by greeting a recognized caller by
+    name. An unrecognized caller gets the standard
+    greeting, no name, and the 2026-12-28.3 name rule at
+    message-taking is unchanged.
 """
 
 import json
@@ -646,7 +655,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-28.3",
+        "INSTRUCTION VERSION: 2026-12-28.4",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -890,6 +899,29 @@ def main():
     print("16. no giggle: TWIN_SOUL register pins OK — the "
           "'Laughing is fine' license is gone; delivery is "
           "warm, friendly, level, no giggling or laughing")
+
+    # 17. Greeted by name (Dec 28, 2026, brain 2026-12-28.4):
+    # she already knows who is calling before she says
+    # hello — the caller's number was checked against the
+    # opt-in list in code at call setup, and the verdict in
+    # her instructions for the call states the name held
+    # for that number (brain._optin_line, from
+    # texting.check_optin). TWIN_BRAIN's HOW A CALL OPENS
+    # tells her to use it: a recognized caller is greeted
+    # by name; an unrecognized caller gets the standard
+    # greeting, no name, and the 2026-12-28.3 name rule at
+    # message-taking stands.
+    for pin in (
+        "HOW A CALL OPENS",
+        "You know who is calling before you say hello",
+        "open the call by greeting them by name",
+        "Hello, <name>.",
+        "open with the standard greeting, no name",
+    ):
+        assert pin in brain_text12, pin
+    print("17. greeted by name: HOW A CALL OPENS pins OK — a "
+          "recognized caller is greeted by name; an unknown "
+          "caller gets the standard greeting, no name")
 
     print("ALL TEXTING TESTS PASSED")
 
