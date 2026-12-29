@@ -12,6 +12,54 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-28.6 — The familiar name
+**December 28, 2026 · commit `bcf228f`**
+
+- The problem, in Steve's terms: .5's greeting used the
+  full recorded name — "Hello, Steve Jepperson." Too
+  formal; it sounds like a summons, not a hello. "We've
+  got to get it down to Steve or something — a familiar
+  thing." And the handle-name ask should be framed the
+  same way: ask what they're comfortable being called,
+  what they're comfortable sharing.
+- The greeting now uses the familiar name. A new
+  texting.familiar_name takes the first token of the
+  recorded name, and everywhere the greeting name is
+  stated — HOW A CALL OPENS in TWIN_BRAIN.md, the
+  opt-in line brain._optin_line states in her per-call
+  instructions, and the CLIENT BRIEF's heading in
+  phonemsg.client_brief — it is the familiar form:
+  "Hello, Steve." The full recorded name stays whole
+  where it belongs: on the opt-in record itself and in
+  message attribution; only the spoken greeting
+  shortens. A recorded name that is already one token
+  ("Stephan") is its own familiar form.
+- The handle-name ask asks for the comfortable name.
+  When the recorded name fails plausible_name, the
+  brain text and the opt-in line now ask, early and
+  naturally, what name they are comfortable being
+  called — the name they are familiar with, the one
+  they are comfortable sharing on this line — and
+  save_caller_name saves what they offer, which is
+  naturally the familiar form. The tool and its gates
+  are unchanged from .5.
+- Tests: test_texting.py section 19 — familiar_name's
+  cases, the brain-text pins for the familiar greeting
+  and the comfortable-name ask, the opt-in line for a
+  full-name record stating "Hello, Steve." (and never
+  "Hello, Steve Jepperson."), the brief's heading in
+  the familiar form, and the offered name landing on
+  the record exactly as offered. Full suite unchanged
+  against the pre-build baseline: the same four
+  pre-existing failures (test_client, test_tac_socket,
+  test_tac_brief, test_notebook) fail the same way;
+  everything else passes, including all of
+  test_texting.
+- Stamped .6 and pushed the same evening .5 was, ahead
+  of any deploy, so the version the proof call hears
+  is unambiguous. Deploys when Steve next runs
+  PULL-TEST-DEPLOY.cmd.
+
 ## Brain 2026-12-28.5 — She knows her clients
 **December 28, 2026 · commit `69b6974`**
 
