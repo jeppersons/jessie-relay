@@ -126,6 +126,18 @@ Proves:
     caller's chosen name back through texting.add_optin
     — gated on the verdict (opted in, name implausible),
     the number taken from the verdict, never the input.
+19. The familiar name (Dec 28, 2026, brain
+    2026-12-28.6): .5's greeting used the full recorded
+    name — "Hello, Steve Jepperson" — a summons, not a
+    hello. texting.familiar_name takes the recorded
+    name's first token, and the greeting name stated in
+    HOW A CALL OPENS, in brain._optin_line and in the
+    client brief's heading is the familiar form; the
+    full name stays on the record and in message
+    attribution. The handle-name ask asks for the
+    comfortable name — what they are comfortable being
+    called, what they are comfortable sharing — and
+    save_caller_name saves what they offer.
 """
 
 import json
@@ -676,7 +688,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-28.5",
+        "INSTRUCTION VERSION: 2026-12-28.6",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -936,7 +948,7 @@ def main():
         "HOW A CALL OPENS",
         "You know who is calling before you say hello",
         "open the call by greeting them by name",
-        "Hello, <name>.",
+        "Hello, <first name>.",
         "open with the standard greeting, no name",
     ):
         assert pin in brain_text12, pin
@@ -1145,6 +1157,115 @@ def main():
     print("18d. client brief: three-and-three caps, "
           "exclusions, derived interests, prompt carriage, "
           "and empty for strangers and history-free clients")
+
+    # 19. The familiar name (Dec 28, 2026, brain
+    # 2026-12-28.6): .5's greeting used the full recorded
+    # name — a summons, not a hello. (a) familiar_name:
+    # the first token is the greeting form; a single
+    # token is its own familiar form.
+    assert texting.familiar_name("Steve Jepperson") == "Steve"
+    assert texting.familiar_name("Shawna Stewart") == "Shawna"
+    assert texting.familiar_name("Stephan") == "Stephan"
+    assert texting.familiar_name("Mary-Jane Watson") == "Mary-Jane"
+    assert texting.familiar_name("") == ""
+    assert texting.familiar_name(None) == ""
+
+    # (b) The brain text: the greeting is the familiar
+    # name, and the handle ask asks for the comfortable
+    # name.
+    for pin in (
+        "the familiar name, their first name",
+        "Hello, <first name>.",
+        "a hello, not a summons",
+        "what name they are comfortable being called",
+        "comfortable sharing on this line",
+        "greet them by their familiar name",
+    ):
+        assert pin in brain_text12, pin
+    assert "Hello, <name>." not in brain_text12
+    print("19a. familiar greeting: brain-text pins OK — "
+          "the greeting is the first name; the handle ask "
+          "asks for the comfortable name")
+
+    # (c) The opt-in line states the familiar greeting
+    # for a full-name record — the full name stays the
+    # record fact, but the greeting she is told to speak
+    # is "Hello, Steve.", never the full-name greeting.
+    # A single-token record greets as itself.
+    sess19 = brain_mod.Session()
+    sess19.from_number = "+18017079100"
+    sess19.caller_optin = {
+        "number": "+18017079100", "opted_in": True,
+        "name": "Steve Jepperson", "name_plausible": True,
+        "context": "test-19",
+    }
+    line19 = jb18._optin_line(sess19)
+    assert "under the name Steve Jepperson" in line19, line19
+    assert '"Hello, Steve."' in line19, line19
+    assert "Hello, Steve Jepperson" not in line19, line19
+    sess19s = brain_mod.Session()
+    sess19s.from_number = "+18019436740"
+    sess19s.caller_optin = {
+        "number": "+18019436740", "opted_in": True,
+        "name": "Stephan", "name_plausible": True,
+        "context": "test-19",
+    }
+    line19s = jb18._optin_line(sess19s)
+    assert '"Hello, Stephan."' in line19s, line19s
+    print("19b. familiar greeting: the opt-in line states "
+          "'Hello, Steve.' for a full-name record, never "
+          "the full-name greeting; a single-token name "
+          "greets as itself")
+
+    # (d) The handle ask in the opt-in line's own words
+    # now: comfortable being called, comfortable
+    # sharing. And the name offered in answer lands on
+    # the record exactly as offered (the .5 write-back,
+    # unchanged machinery).
+    texting.add_optin("netvisitorjb", "+18015550127", source="test-19")
+    sess19h = brain_mod.Session()
+    sess19h.from_number = "+18015550127"
+    sess19h.caller_optin = texting.check_optin(
+        "+18015550127", context="test-19"
+    )
+    assert sess19h.caller_optin["name_plausible"] is False
+    line19h = jb18._optin_line(sess19h)
+    assert "comfortable being called" in line19h, line19h
+    assert "comfortable sharing on this line" in line19h, line19h
+    out19 = json.loads(
+        jb18._run_tool(sess19h, "save_caller_name", {"name": "John"})
+    )
+    assert out19["ok"] is True and out19["saved"] is True, out19
+    assert texting.check_optin(
+        "+18015550127", context="test-19"
+    )["name"] == "John"
+    print("19c. comfortable name: the ask asks what they "
+          "are comfortable being called; the offered name "
+          "lands on the record exactly as offered")
+
+    # (e) The brief's heading is the familiar form.
+    with open(
+        os.environ["PHONE_MSG_FILE"], "a", encoding="utf-8"
+    ) as fh:
+        fh.write(json.dumps(rec18(
+            ts="2026-12-15T09:00:00-07:00", call_sid="CA-old-19",
+            caller_number="+18017079100",
+            caller_name="Steve Jepperson",
+            message="earlier call about the dashboard",
+        )) + "\n")
+    sess19b = brain_mod.Session()
+    sess19b.from_number = "+18017079100"
+    sess19b.call_sid = "CA-test-19"
+    sess19b.caller_optin = {
+        "number": "+18017079100", "opted_in": True,
+        "name": "Steve Jepperson", "name_plausible": True,
+        "context": "test-19",
+    }
+    brief19 = phonemsg18.client_brief(sess19b)
+    assert brief19.startswith("CLIENT BRIEF — Steve:"), brief19
+    assert "CLIENT BRIEF — Steve Jepperson" not in brief19, brief19
+    print("19d. client brief: the heading is the familiar "
+          "form — 'CLIENT BRIEF — Steve'")
 
     print("ALL TEXTING TESTS PASSED")
 
