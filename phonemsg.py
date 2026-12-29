@@ -1095,7 +1095,13 @@ def client_brief(session):
         sends = _brief_sends(number)
         if not interactions and not sends:
             return ""
-        name = (verdict.get("name") or "").strip()
+        # The heading names the client the way she will
+        # greet them: the familiar form, the first name
+        # (brain 2026-12-28.6). The full recorded name
+        # stays whole on the opt-in record and in message
+        # attribution; only this heading — the greeting
+        # context — shortens.
+        name = texting.familiar_name(verdict.get("name") or "")
         lines = [
             "CLIENT BRIEF — "
             + (name or "this caller")
