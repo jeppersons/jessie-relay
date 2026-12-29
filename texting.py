@@ -829,6 +829,26 @@ def plausible_name(name):
     return True
 
 
+def familiar_name(name):
+    """The familiar form of a recorded name: its first token
+    (brain 2026-12-28.6, Steve's direction: the greeting is a
+    hello, not a summons).
+
+    The record holds a client's full name — "Steve Jepperson"
+    — and the record itself and message attribution keep it
+    whole. But the spoken greeting uses the familiar form,
+    the first name: "Hello, Steve." Everywhere the greeting
+    name is stated (HOW A CALL OPENS, the opt-in line, the
+    client brief's heading) it is this form that is stated.
+    A recorded name that is already a single token
+    ("Stephan") is its own familiar form. Empty in, empty
+    out — the greeting tree only calls this on a name that
+    passed plausible_name.
+    """
+    parts = (name or "").split()
+    return parts[0] if parts else ""
+
+
 def check_optin(number, context=""):
     """THE opt-in gate: a deterministic, logged membership check.
 
