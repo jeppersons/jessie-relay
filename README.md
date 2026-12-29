@@ -584,6 +584,27 @@ numbers on the **opt-in list**, and consent is enforced in code
   `"urgent": True` on it, so the flag reaches every
   reader of the store; a repeat save that adds urgency
   updates the one record in place.
+- **The greeting, in code (added Dec 28, 2026, brain
+  2026-12-28.8):** the opening line of an inbound call
+  was never the brain's to give. ConversationRelay
+  speaks its TwiML `welcomeGreeting` the moment the call
+  connects — before the WebSocket session exists and
+  before the model's first turn — and in `tac_app.py`
+  that greeting was one static string, the standard
+  introduction, set once at boot as the TAC channel
+  default. The .4/.5/.6 greeting rules instructed the
+  model, whose first turn is a reply; two proof calls
+  (.4 and .7) heard the introduction play anyway. Now
+  `tac_app.inbound_greeting` computes the opening per
+  call from the caller's number — the same
+  `texting.check_optin` verdict Session.setup runs,
+  taken at TwiML time via TAC's `on_inbound_call_twiml`
+  hook: recognized with a plausible name → "Hello,
+  <familiar name>."; a handle record or a stranger → the
+  standard introduction. The brain is told the greeting
+  already happened, so exactly one opening occurs.
+  Proven at the code path in `test_tac_client.py`
+  section 1, not just in prompt text.
 - **Current state:** the list holds **one entry** — Steve himself,
   backed by five consent emails from his three addresses (see
   `OPTINS.md`).
