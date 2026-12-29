@@ -792,12 +792,53 @@ def _log_check(record):
         pass
 
 
+def plausible_name(name):
+    """True iff a recorded opt-in name looks like a name a person
+    goes by — the greeting test (brain 2026-12-28.5, Steve's
+    direction: a greeting is only as good as the name behind it).
+
+    A name reaches the list derived from an opt-in email, and an
+    email's first half is often a handle, not a name —
+    "netvisitorjb" tells the twin nothing she can greet with —
+    and nobody ever explicitly asks the person their name at
+    opt-in. So the call-opening decision reads this flag off
+    the setup verdict: an implausible recorded name means she
+    asks what name they go by at the opening of their first
+    call, and the answer is written back (save_caller_name).
+
+    The rules are deliberately plain, and err toward asking
+    once: a false alarm costs one natural question at the
+    opening of one call, while a miss costs greeting a client
+    by a handle on every call. Plausible means: at least two
+    characters; nothing in it but letters, spaces, hyphens,
+    apostrophes and periods (a digit or a symbol is a handle,
+    not a name); and not a single all-lowercase word longer
+    than eight characters (a compounded handle — a real first
+    name that long is ordinarily recorded capitalized, like
+    the names already on this list). It is a heuristic, not a
+    proof: it catches the handle case, and the one-question
+    cost of being wrong is the design's own safety net.
+    """
+    n = (name or "").strip()
+    if len(n) < 2:
+        return False
+    if any(not (ch.isalpha() or ch in " -'.") for ch in n):
+        return False
+    if len(n.split()) == 1 and n.islower() and len(n) > 8:
+        return False
+    return True
+
+
 def check_optin(number, context=""):
     """THE opt-in gate: a deterministic, logged membership check.
 
-    Returns {"number", "opted_in", "name", "context"} — number in
-    canonical +1 form ("" when unparseable), name the list entry's
-    name ("" when not on the list). Every call appends one line to
+    Returns {"number", "opted_in", "name", "name_plausible",
+    "context"} — number in canonical +1 form ("" when
+    unparseable), name the list entry's name ("" when not on
+    the list), name_plausible plausible_name() applied to that
+    name (False when not on the list): the call-opening
+    decision reads it, because a recorded handle is not a name
+    she can greet with. Every call appends one line to
     optin-checks.jsonl beside the store and prints a flushed line
     for the host logs, so any check — at call setup or at send
     time — can be audited after the fact. Never raises on a bad
@@ -814,6 +855,7 @@ def check_optin(number, context=""):
         "number": target,
         "opted_in": match is not None,
         "name": match["name"] if match else "",
+        "name_plausible": bool(match) and plausible_name(match["name"]),
         "context": (context or "").strip(),
     }
     _log_check(verdict)
@@ -822,6 +864,11 @@ def check_optin(number, context=""):
         + (target or "(unparseable number)")
         + (" -> ON list" if verdict["opted_in"] else " -> NOT on list")
         + (f" ({verdict['name']})" if verdict["name"] else "")
+        + (
+            " [recorded name not plausible]"
+            if verdict["opted_in"] and not verdict["name_plausible"]
+            else ""
+        )
         + (f" context={verdict['context']}" if verdict["context"] else ""),
         flush=True,
     )
