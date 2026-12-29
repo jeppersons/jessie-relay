@@ -138,6 +138,26 @@ Proves:
     comfortable name — what they are comfortable being
     called, what they are comfortable sharing — and
     save_caller_name saves what they offer.
+20. The secretary's trees (Dec 28, 2026, brain
+    2026-12-28.7): brain-text pins only. HOW A CALL OPENS
+    proved the pattern — pre-worked handling, decided in
+    advance — and Steve asked for the same treatment for
+    the rest of the call. THE SECRETARY'S TREES in
+    TWIN_BRAIN.md carries six: the message tree (urgency
+    asked, the read-back, urgent filed urgent), the
+    open-loop tree (close the loop the brief shows, never
+    invent one), the gatekeeper tree (what Steve has
+    published is public; what he hasn't, she doesn't hand
+    out — neither confirm nor deny), the "Steve, please"
+    tree (no transfer, branch on the need), the
+    spell-back tree (comprehension over confidence), and
+    the sign-off tree (the caller hangs up knowing where
+    they stand; never after the caller's own goodbye).
+    The MORE CALLER SITUATIONS one-liners for wanting
+    Steve and for personal details now point at the
+    trees. The one mechanism — the urgent flag on a
+    filed message — is proven in test_phonemsg.py
+    section 7.
 """
 
 import json
@@ -688,7 +708,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-28.6",
+        "INSTRUCTION VERSION: 2026-12-28.7",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -1266,6 +1286,62 @@ def main():
     assert "CLIENT BRIEF — Steve Jepperson" not in brief19, brief19
     print("19d. client brief: the heading is the familiar "
           "form — 'CLIENT BRIEF — Steve'")
+
+    # 20. The secretary's trees (Dec 28, 2026, brain
+    # 2026-12-28.7): brain-text pins only — six pre-worked
+    # trees for the rest of the call, in THE SECRETARY'S
+    # TREES, plus the two MORE CALLER SITUATIONS pointers.
+    for pin in (
+        "THE SECRETARY'S TREES",
+        "does not improvise the recurring moments of a call",
+        # The message tree: urgency asked, the read-back,
+        # urgent filed urgent.
+        "THE MESSAGE TREE",
+        "Is this urgent, or can it wait until Steve picks it up?",
+        "read the message back the professional way",
+        "call save_phone_message with the urgent marking on",
+        "carries the flag at its head",
+        "An urgent flag is a flag, not a promise of instant reach.",
+        # The open-loop tree: close only the loop the
+        # brief actually shows.
+        "THE OPEN-LOOP TREE",
+        "close the loop early in the call, unprompted",
+        "Did that link reach you?",
+        "never invent an open loop the brief does not show",
+        # The gatekeeper tree: published is public; the
+        # rest stays behind the desk, neither confirmed
+        # nor denied.
+        "THE GATEKEEPER TREE",
+        "neither confirm nor deny particulars",
+        "what Steve has published is public, and what he hasn't, "
+        "you don't hand out",
+        "I can take a message for him.",
+        # The "Steve, please" tree: no transfer, branch
+        # on the need.
+        'THE "STEVE, PLEASE" TREE',
+        "you cannot transfer a call",
+        "Something only Steve can do",
+        "the message desk is the way to him",
+        # The spell-back tree: comprehension over
+        # confidence.
+        "THE SPELL-BACK TREE",
+        "Was that Barbuto — B-A-R-B-U-T-O?",
+        "Comprehension over confidence",
+        "a confirmed near-miss beats a confident wrong answer",
+        # The sign-off tree: the caller hangs up knowing
+        # where they stand — and never after their own
+        # goodbye.
+        "THE SIGN-OFF TREE",
+        "The caller hangs up knowing where they stand.",
+        "It never follows the caller's own goodbye",
+        # The pointers in MORE CALLER SITUATIONS.
+        'run the "STEVE, PLEASE" tree in THE SECRETARY\'S TREES',
+        "the GATEKEEPER tree in THE SECRETARY'S TREES governs",
+    ):
+        assert pin in brain_text12, pin
+    print("20. secretary's trees: all six trees pinned in "
+          "THE SECRETARY'S TREES, and the two MORE CALLER "
+          "SITUATIONS one-liners point at them")
 
     print("ALL TEXTING TESTS PASSED")
 
