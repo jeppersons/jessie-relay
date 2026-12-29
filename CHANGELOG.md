@@ -12,6 +12,93 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-28.5 — She knows her clients
+**December 28, 2026 · commit `69b6974`**
+
+- The problem set, in Steve's terms — one thing, three
+  parts. Opted-in callers are in effect her CLIENTS, and
+  the opening of a call is a client-recognition decision:
+  how she opens should scale with how much interaction she
+  has had with the person. (1) His field diagnosis from
+  the .4 test calls: her self-introduction was outranking
+  the greeting — a recognized caller got introduced to
+  instead of greeted; she introduced herself as Steve's
+  assistant TO Steve. "That's gotta be reversed — if she
+  knows who I am, she's supposed to greet me by name."
+  (2) She was answering clients cold: the line holds their
+  history and none of it was in front of her. (3) A
+  greeting is only as good as the name behind it: opt-in
+  names are derived from email, nobody ever asks their
+  name, and a handle like "netvisitorjb" is not a name
+  she can greet with.
+- Where the introduction lived: TWIN_SOUL.md, the
+  persona layer — and brain.py loads the soul FIRST,
+  ahead of the brain, so its "introduce yourself when a
+  call starts" was the standing order the .4 greeting had
+  to beat. The soul's introduction is now explicitly the
+  unknown-caller branch and defers to the brain; HOW A
+  CALL OPENS in TWIN_BRAIN.md is rewritten as the
+  recognition decision tree and states its precedence
+  over the introduction. No history / not recognized →
+  she introduces herself as Steve's assistant. Recognized
+  client → greeting by name, no introduction. Recognized
+  client WITH history → the opening is informed by the
+  brief. The .4 greeting content survives inside the
+  tree; the .3 message-taking name rule and the .3
+  no-giggle register line are untouched.
+- The client brief (phonemsg.client_brief): for a
+  recognized caller, her per-call instructions now carry,
+  beside the opt-in line, a short brief assembled in code
+  from the line's own records — the same sources recall
+  reads. Recent interactions from the message store
+  (messages left, texts in, earlier calls as call-log
+  records; field reports excluded, the current call
+  excluded), recent transactions from texting's outcome
+  ledger (text-sends.jsonl: links by their table label,
+  bill links by bill, meeting links by committee —
+  successful sends only), and interests derived ONLY from
+  those recorded sends: the subjects the record shows
+  they asked about. There is no interests field anywhere
+  in the relay and none was invented; what their messages
+  were about stands in the interaction lines in their own
+  words. Bounded, per Steve's standing caps discipline:
+  at most three interactions and three sends, message
+  text clipped to 140 characters — a few lines of context
+  per turn, not a growing history dump, and no existing
+  transaction, turn or test cap anywhere was raised. A
+  recognized client with no history gets no brief; the
+  greeting stands alone. A stranger never gets one.
+- Name quality at opt-in: texting.plausible_name judges
+  the recorded name (letters, spaces, hyphens,
+  apostrophes, periods; no digits or symbols; not a long
+  all-lowercase single word — a compounded handle), and
+  the setup verdict from check_optin now carries the
+  flag. When the name on record fails it, the opt-in line
+  in her instructions states the ask instead of a
+  greetable name: she opens warmly without a name and
+  asks, early and naturally, what name they go by. The
+  new save_caller_name tool writes the answer back
+  through texting.add_optin — the same append the
+  store's POST /optins makes, so no new store mechanism
+  was needed — gated in code on the setup verdict (opted
+  in AND recorded name implausible), the number taken
+  from the verdict, never from the tool input; the
+  session's verdict is updated in place, so the rest of
+  the call uses the real name too.
+- Tests: test_texting.py section 18 — the tree's
+  precedence pins in both prompt files, plausible_name's
+  cases (netvisitorjb fails; the names on the list pass),
+  the verdict flag, the prompt's ask branch, the
+  write-back landing "John" on the record end to end
+  (with the rename and stranger gates refusing), and the
+  brief's contents, three-and-three caps, exclusions and
+  prompt carriage. Full suite unchanged against the
+  pre-build baseline: the same four pre-existing failures
+  (test_client, test_tac_socket, test_tac_brief,
+  test_notebook) fail the same way; everything else
+  passes, including all of test_texting.
+- Deploys when Steve next runs PULL-TEST-DEPLOY.cmd.
+
 ## Brain 2026-12-28.4 — Greeted by name
 **December 28, 2026 · commit `6c430b3`**
 
