@@ -625,9 +625,13 @@ class JessieBrain:
                     "goes by. It reads like an email handle, "
                     "because the name was derived from their "
                     "opt-in email and nobody ever asked them. Do "
-                    "NOT greet them by it and do not use it as "
-                    "their name. Open warmly, without a name, and "
-                    "early in the opening ask, naturally, what "
+                    "not use it as their name, and it was not "
+                    "spoken to them: the phone system opened "
+                    "this call with the standard introduction — "
+                    "the greeting computed in code for a name it "
+                    "cannot greet with (brain 2026-12-28.8). Do "
+                    "not introduce yourself again. Early in the "
+                    "call ask, naturally, what "
                     "name they are comfortable being called — "
                     "the name they are familiar with, the one "
                     "they are comfortable sharing on this line. "
@@ -643,21 +647,31 @@ class JessieBrain:
             # record holds the full name, but the spoken
             # greeting uses the familiar form — the first
             # name — stated here so she does not have to
-            # derive it.
+            # derive it. Since brain 2026-12-28.8 the line
+            # states it as a fact about the call, not an
+            # instruction to greet: the phone system spoke
+            # the greeting before she heard a word (see
+            # tac_app.inbound_greeting), and her first turn
+            # is the conversation after it.
             familiar = texting.familiar_name(name)
             return (
                 "TEXT OPT-IN — CHECKED IN CODE WHEN THIS CALL "
                 "CONNECTED: the number the person on this call is "
                 "using IS on your text opt-in list, under the name "
                 + name
-                + ". Greet them by the familiar name — \""
+                + ". The phone system has already greeted them: "
+                "before you heard a word, it spoke the opening "
+                "line computed in code from this same verdict — "
+                "\"Hello, "
                 + familiar
-                + "\", their first name: the full name on record "
-                "is how the record and their messages name them, "
-                "but the spoken greeting is a hello, not a "
-                "summons — \"Hello, "
-                + familiar
-                + ".\""
+                + ".\" — the familiar name, their first name: "
+                "the full name on record is how the record and "
+                "their messages name them, but the spoken "
+                "greeting is a hello, not a summons. Do not "
+                "greet them again, and do not introduce "
+                "yourself — they know whose line this is. Your "
+                "first words are the conversation after the "
+                "greeting."
                 + send_guidance
             )
         return (
