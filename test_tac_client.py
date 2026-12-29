@@ -10,9 +10,16 @@ auth token tac_app was configured with (the dummy fallback when
 TWILIO_AUTH_TOKEN is unset — see tac_app.py).
 
 Verifies:
-  1. POST /voice returns TAC's ConversationRelay TwiML carrying our
-     welcome greeting, our TTS defaults, and the wss:// URL derived
-     from PUBLIC_HOST. An UNSIGNED /voice POST is rejected (403).
+  1. POST /voice returns TAC's ConversationRelay TwiML carrying
+     the per-call welcome greeting chosen in code from the
+     caller's number (brain 2026-12-28.8: the greeting lives at
+     the TwiML layer, because Twilio speaks it before the brain
+     runs): Steve's number -> "Hello, Steve."; a stranger -> the
+     standard introduction. tac_app.inbound_greeting is also
+     unit-checked directly for all three branches (recognized,
+     stranger, handle-name record). Plus our TTS defaults and
+     the wss:// URL derived from PUBLIC_HOST. An UNSIGNED /voice
+     POST is rejected (403).
   2. Prompt round-trips return {"type": "text", ..., "last": true}.
   3. The opt-in gate ran inside brain.Session.setup with the
      caller's real number: Steve's number -> opted_in True, a
@@ -46,6 +53,7 @@ from twilio.request_validator import RequestValidator
 
 import phonemsg
 import tac_app
+import texting
 from fastapi.testclient import TestClient
 
 validator = RequestValidator(tac_app.config.auth_token)
@@ -155,8 +163,43 @@ def main():
     body = resp.text
     check("POST /voice -> 200", resp.status_code == 200, f"got {resp.status_code}")
     check(
-        "TwiML carries our welcome greeting",
-        "Hi, this is Jessie, Steve's assistant. What's on your mind?" in body,
+        "TwiML greeting for Steve's number is 'Hello, Steve.' (brain .8)",
+        'welcomeGreeting="Hello, Steve."' in body,
+        body.replace("\n", " ")[:220],
+    )
+    check(
+        "TwiML for Steve's number carries NO standard introduction",
+        "Hi, this is Jessie, Steve's assistant. What's on your mind?"
+        not in body,
+    )
+    # 1b. The greeting function itself, all three branches.
+    check(
+        "inbound_greeting: recognized + plausible -> 'Hello, Steve.'",
+        tac_app.inbound_greeting("+18017079100") == "Hello, Steve.",
+    )
+    check(
+        "inbound_greeting: stranger -> the standard introduction",
+        tac_app.inbound_greeting("+18015550142") == tac_app.WELCOME,
+    )
+    texting.add_optin("netvisitorjb", "+18015550199", source="test")
+    check(
+        "inbound_greeting: handle record -> standard introduction "
+        "(no handle is spoken as a greeting)",
+        tac_app.inbound_greeting("+18015550199") == tac_app.WELCOME,
+    )
+    # 1c. A stranger's /voice TwiML carries the standard intro.
+    sform = dict(form, From="+18015550142", CallSid="CAtac000000000000000000000000099")
+    sresp = client.post(
+        "/voice",
+        data=sform,
+        headers={"X-Twilio-Signature": sign("http://testserver/voice", sform)},
+    )
+    check(
+        "TwiML greeting for a stranger is the standard introduction",
+        sresp.status_code == 200
+        and "Hi, this is Jessie, Steve's assistant. What's on your mind?"
+        in sresp.text,
+        f"got {sresp.status_code}",
     )
     check(
         "TwiML carries derived wss URL + TTS defaults",
