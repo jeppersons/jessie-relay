@@ -111,6 +111,17 @@ that, in code (spec Part B):
   the twin's number as the callback, a record that could only
   mislead. The caller's own number remains a fine callback —
   "call me back at this number" is the normal case.
+
+Dec 28, 2026 (brain 2026-12-28.7): the URGENT flag. The message
+tree in TWIN_BRAIN.md asks every caller leaving a message
+whether it is urgent; when they say it is, save_phone_message
+carries urgent=True and save_message files the record with
+"urgent": True on it, so the flag rides the record itself into
+every reader of the store — the main Jessie's poll sees it
+first, ahead of the words. Routine records carry no flag. A
+repeat save that ADDS urgency to a dictation already saved on
+the call updates the one record in place, like a callback
+correction, and the result carries urgent_marked=True.
 """
 
 import json
@@ -159,7 +170,11 @@ TOOL_DEFINITIONS = [
             "saved may you tell the caller Steve will get it. If it "
             "says it could not be saved, apologize, say the message "
             "line is having trouble, and suggest they reach Steve on "
-            "his own number or call back — do not promise delivery."
+            "his own number or call back — do not promise delivery. "
+            "If the caller said the message is URGENT, pass "
+            "urgent=true: the record is filed with the urgent flag "
+            "on it, so Steve sees the flag first. Omit it for a "
+            "routine message."
         ),
         "input_schema": {
             "type": "object",
@@ -180,6 +195,14 @@ TOOL_DEFINITIONS = [
                     "description": (
                         "A callback number ONLY if the caller offered "
                         "one. Omit otherwise."
+                    ),
+                },
+                "urgent": {
+                    "type": "boolean",
+                    "description": (
+                        "True ONLY when the caller said the message "
+                        "is urgent. The saved record carries the "
+                        "urgent flag. Omit for a routine message."
                     ),
                 },
             },
@@ -337,7 +360,14 @@ def _rewrite_record(updated):
     return True
 
 
-def save_message(session, caller_name, message, callback_number="", source="in-call-tool"):
+def save_message(
+    session,
+    caller_name,
+    message,
+    callback_number="",
+    source="in-call-tool",
+    urgent=False,
+):
     """Persist one confirmed phone message. Returns a result dict.
 
     `source` records how the message reached the store: "in-call-tool"
@@ -353,6 +383,14 @@ def save_message(session, caller_name, message, callback_number="", source="in-c
     the one record is updated in place and the result carries
     updated=True (callback_corrected=True when an existing number
     was replaced, callback_added=True when the record had none).
+
+    The urgent flag (brain 2026-12-28.7): when the caller said
+    the message is urgent, `urgent=True` files the record with
+    "urgent": True on it — the flag rides the record into every
+    reader of the store, so Steve sees it first. A repeat save
+    that ADDS urgency to a dictation already saved on this call
+    updates the one record in place, like a callback correction,
+    and the result carries urgent_marked=True.
     """
     now_utc = datetime.now(timezone.utc)
     record = {
@@ -366,6 +404,8 @@ def save_message(session, caller_name, message, callback_number="", source="in-c
         "message": (message or "").strip(),
         "source": source,
     }
+    if urgent:
+        record["urgent"] = True
     if not record["caller_name"] or not record["message"]:
         return {"ok": False, "error": "name_and_message_required"}
     # Save integrity: the twin's own number is never a callback
@@ -386,19 +426,31 @@ def save_message(session, caller_name, message, callback_number="", source="in-c
             ):
                 old_callback = (existing.get("callback_number") or "").strip()
                 new_callback = record["callback_number"]
-                if not new_callback or new_callback == old_callback:
-                    return {
+                callback_changed = bool(new_callback) and (
+                    new_callback != old_callback
+                )
+                urgent_marked = bool(record.get("urgent")) and not (
+                    existing.get("urgent")
+                )
+                if not callback_changed and not urgent_marked:
+                    result = {
                         "ok": True,
                         "saved": True,
                         "already_saved": True,
                         "id": existing.get("id", ""),
                         "sink": "already_saved",
                     }
+                    if existing.get("urgent"):
+                        result["urgent"] = True
+                    return result
                 updated = dict(existing)
                 updated["message"] = record["message"]
-                updated["callback_number"] = new_callback
+                if callback_changed:
+                    updated["callback_number"] = new_callback
                 if record["caller_name"]:
                     updated["caller_name"] = record["caller_name"]
+                if urgent_marked:
+                    updated["urgent"] = True
                 updated["updates"] = int(existing.get("updates", 0)) + 1
                 updated["updated_ts"] = record["ts"]
                 if not _rewrite_record(updated):
@@ -406,16 +458,22 @@ def save_message(session, caller_name, message, callback_number="", source="in-c
                         "ok": False,
                         "error": "store_failed:update_target_missing",
                     }
-                return {
+                result = {
                     "ok": True,
                     "saved": True,
                     "updated": True,
-                    "callback_corrected": bool(old_callback),
-                    "callback_added": not old_callback,
+                    "callback_corrected": bool(old_callback)
+                    and callback_changed,
+                    "callback_added": not old_callback and callback_changed,
                     "previous_callback": old_callback,
                     "id": existing.get("id", ""),
                     "sink": "updated_in_place",
                 }
+                if urgent_marked:
+                    result["urgent_marked"] = True
+                if updated.get("urgent"):
+                    result["urgent"] = True
+                return result
     try:
         path = store_path()
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
@@ -424,7 +482,10 @@ def save_message(session, caller_name, message, callback_number="", source="in-c
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": f"store_failed:{exc}"}
     record["sink"] = _forward_to_sink(record)
-    return {"ok": True, "saved": True, "id": record["id"], "sink": record["sink"]}
+    result = {"ok": True, "saved": True, "id": record["id"], "sink": record["sink"]}
+    if record.get("urgent"):
+        result["urgent"] = True
+    return result
 
 
 def save_field_report(
@@ -569,6 +630,7 @@ def execute_save(session, tool_input):
         tool_input.get("caller_name", ""),
         tool_input.get("message", ""),
         tool_input.get("callback_number", ""),
+        urgent=bool(tool_input.get("urgent", False)),
     )
     if result.get("already_saved"):
         result["note"] = (
@@ -596,6 +658,11 @@ def execute_save(session, tool_input):
             "Apologize, say the message line is having trouble right "
             "now, and suggest the caller try Steve's own number or "
             "call back later."
+        )
+    if result.get("ok") and result.get("urgent"):
+        result["note"] += (
+            " It is filed with the URGENT flag on it, so Steve "
+            "sees the flag first."
         )
     return json.dumps(result)
 
