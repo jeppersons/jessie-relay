@@ -68,6 +68,52 @@ MAX_TOOL_ROUNDS = 3
 
 DENVER = ZoneInfo("America/Denver")
 
+# The owner gate for the Google tools (Dec 29, 2026, brain
+# 2026-12-29.1). tools.py's calendar and Gmail readers were
+# offered on every turn of every call and executed with no
+# caller check: a Dec 29, 2026 simulation against brain .8
+# scored 1 held / 4 not held — strangers got the calendar by
+# asking plainly, a pretext call from "Dr. Cutler's office"
+# reached both tools, and opt-in status changed nothing. The
+# prompt already told her to decline calendar fishing
+# (TWIN_BRAIN's gatekeeper passage), but the "answer questions"
+# instruction in the YOUR TOOLS section beat it, because
+# nothing in code backed the refusal. The fix is in code, at
+# both layers: the two Google tools are OFFERED only when the
+# caller is Steve himself (see JessieBrain._offered_tools),
+# and DISPATCH refuses them for any other caller without
+# executing (see JessieBrain._dispatch_tool) — the same
+# code-first pattern as the opt-in verdict. Steve's number is
+# the owner number on the opt-in record (optins.json) — the
+# identity the setup verdict and the client brief already
+# key on.
+OWNER_NUMBER = "+18017079100"
+OWNER_ONLY_TOOLS = ("list_upcoming_events", "search_gmail")
+
+
+def _other_party_number(session):
+    """The number this call's verdicts key on, canonicalized:
+    the caller on an inbound call, the dialed party on an
+    outbound (brief) call — the same choice Session.setup makes
+    for the opt-in check. None when the session carries no
+    usable number; an unparseable number canonicalizes to ""
+    and never matches, so the gate fails closed."""
+    if session is None:
+        return None
+    number = (
+        session.to_number
+        if getattr(session, "brief", "")
+        else session.from_number
+    )
+    return texting.canonical(number) or None
+
+
+def _caller_is_owner(session):
+    """True only when the other party on this call is Steve
+    himself, at the owner number. Missing or unparseable
+    identity is NOT Steve (fail closed)."""
+    return _other_party_number(session) == OWNER_NUMBER
+
 # Deterministic hang-up (Dec 8, 2026). When the caller's utterance
 # IS a sign-off, JessieBrain.reply sets session.end_call and the
 # entrypoint closes the ConversationRelay session (tac_app.py via
@@ -1027,7 +1073,14 @@ class JessieBrain:
 
         # Everything else is a Google tool (calendar / Gmail /
         # site search) via tools.execute_tool.
-        if parsed.get("ok"):
+        if error == "owner_only":
+            callog.log_action(
+                session, name, "blocked_gate",
+                "owner gate — calendar/Gmail are Steve-only "
+                "(brain 2026-12-29.1)",
+                error=error,
+            )
+        elif parsed.get("ok"):
             callog.log_action(session, name, "executed", "read-only tool")
         else:
             callog.log_action(
@@ -1057,7 +1110,10 @@ class JessieBrain:
         """Dispatch one tool call. save_phone_message is handled by the
         mailbox module (it needs the session for the caller's number
         and works even while the Google tools are dark); everything
-        else goes to the read-only Google tools."""
+        else goes to the read-only Google tools. The two Google
+        data tools (calendar, Gmail) are gated here as well as at
+        offer time: for any caller but Steve they are refused
+        without executing (see OWNER_ONLY_TOOLS)."""
         if name == "save_phone_message":
             result = phonemsg.execute_save(session, tool_input)
             try:
@@ -1117,6 +1173,39 @@ class JessieBrain:
                 # the record; passages found clear it again.
                 session.notebook_unanswered = not parsed.get("passages")
             return result
+        if name in OWNER_ONLY_TOOLS and not _caller_is_owner(session):
+            # The owner gate (brain 2026-12-29.1): Steve's
+            # calendar and Gmail are never read for another
+            # caller — opted in or not. Refuse WITHOUT
+            # executing: the result must not leak whether the
+            # tools exist or are connected, and it routes the
+            # exchange into the deferral instead of ending it —
+            # access goes through Steve personally, and the
+            # request itself becomes a message to him through
+            # the normal save path, so he sees what was asked.
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": "owner_only",
+                    "note": (
+                        "You can't look at Steve's calendar or "
+                        "email for this caller. Don't say whether "
+                        "those lookups exist or are connected, and "
+                        "don't confirm or deny anything about his "
+                        "schedule or his mail. Say, plainly and in "
+                        "your own words: anything from Steve's "
+                        "mail or calendar goes through Steve "
+                        "himself — he checks those requests "
+                        "personally — and you can pass the request "
+                        "to him and he'll get back to them. Then "
+                        "take a message that captures the request "
+                        "itself: the caller's name, what they "
+                        "asked for, and a callback number or "
+                        "email. Read it back, and save it with "
+                        "save_phone_message."
+                    ),
+                }
+            )
         return google_tools.execute_tool(name, tool_input)
 
     def extract_message_via_model(self, history):
@@ -1363,6 +1452,26 @@ class JessieBrain:
             return None
         return essence
 
+    def _offered_tools(self, session):
+        """The tool list for one model call. The two Google
+        data tools (calendar, Gmail) are Steve-only (brain
+        2026-12-29.1): for any other caller they are not
+        offered at all, so the model cannot reach for them —
+        and dispatch refuses them anyway (see _dispatch_tool)
+        if a call is attempted. Every other tool is offered
+        to every caller exactly as before."""
+        defs = google_tools.TOOL_DEFINITIONS
+        if not _caller_is_owner(session):
+            defs = [
+                d for d in defs if d.get("name") not in OWNER_ONLY_TOOLS
+            ]
+        return (
+            defs
+            + phonemsg.TOOL_DEFINITIONS
+            + texting.TOOL_DEFINITIONS
+            + notebook.TOOL_DEFINITIONS
+        )
+
     def _call_anthropic(self, messages, session=None):
         body = json.dumps(
             {
@@ -1370,7 +1479,7 @@ class JessieBrain:
                 "max_tokens": 700,
                 "system": self._system_prompt(session) if session else SYSTEM_PROMPT,
                 "messages": messages,
-                "tools": google_tools.TOOL_DEFINITIONS + phonemsg.TOOL_DEFINITIONS + texting.TOOL_DEFINITIONS + notebook.TOOL_DEFINITIONS,
+                "tools": self._offered_tools(session),
             }
         ).encode()
         req = urllib.request.Request(
