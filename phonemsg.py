@@ -212,6 +212,39 @@ TOOL_DEFINITIONS = [
             "required": [],
         },
     },
+    {
+        "name": "save_caller_name",
+        "description": (
+            "Save the name this caller actually goes by, replacing "
+            "a recorded name that is not a name. Use this ONLY when "
+            "your instructions for this call say the name on record "
+            "for this caller's number does not look like a name a "
+            "person goes by (it was derived from their opt-in "
+            "email — a handle, not a name) and the caller has just "
+            "told you the name they go by. Call it with that name, "
+            "exactly as they gave it. It takes no number: it can "
+            "only ever update the record for the number the person "
+            "is calling from right now, and it writes through the "
+            "same opt-in store as a fresh opt-in, so every later "
+            "call greets them by the name they chose. Only if the "
+            "result says saved may you treat the new name as "
+            "theirs; use it for the rest of the call and do not "
+            "ask again."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": (
+                        "The name the caller just said they go by, "
+                        "exactly as they gave it."
+                    ),
+                },
+            },
+            "required": ["name"],
+        },
+    },
 ]
 
 
@@ -758,6 +791,342 @@ def execute_recall(session, tool_input):
                 ),
             }
         )
+
+
+# ---------------------------------------------------------------------------
+# Name quality at opt-in (Dec 28, 2026, brain 2026-12-28.5): the
+# recorded name behind the greeting. An opt-in arrives by email,
+# the name on record is derived from that email, and an email
+# handle is not a name she can greet with — and nobody ever
+# explicitly asks the person their name at opt-in. So the setup
+# verdict carries texting.plausible_name's flag, and when the
+# recorded name fails it, she asks what name they go by at the
+# opening of the call (the greeting tree in TWIN_BRAIN's HOW A
+# CALL OPENS) and saves the answer here. The write-back goes
+# through texting.add_optin — the same append the live store's
+# POST /optins door makes; list_optins reads later entries over
+# earlier ones, so the caller's own chosen name replaces the
+# derived handle everywhere the list is read, with no new store
+# mechanism. Two locks, mirroring recall's: the number comes
+# from the session's setup verdict, never from the tool input
+# (the tool has no number argument), and the write is allowed
+# only when that verdict says opted in with an implausible
+# recorded name — she cannot rename a caller the line already
+# knows properly, nor anyone who is not on the list.
+# ---------------------------------------------------------------------------
+
+
+def save_caller_name(session, name):
+    """Write the name the caller says they go by back to their
+    opt-in record. Returns a result dict of code-computed facts,
+    like recall's: the gates are decided here, not by the model."""
+    verdict = getattr(session, "caller_optin", None) or {}
+    if not verdict.get("opted_in"):
+        return {
+            "ok": False,
+            "error": "not_opted_in",
+            "note": (
+                "This caller's number is not on the opt-in list, "
+                "so there is no record to put a name on. Do not "
+                "promise one. If they leave a message, the name "
+                "they give goes on the message, as always."
+            ),
+        }
+    if verdict.get("name_plausible"):
+        return {
+            "ok": False,
+            "error": "name_already_plausible",
+            "note": (
+                "The name on record for this caller already reads "
+                "as a name a person goes by, so there is nothing "
+                "to fix. Use the name on record; do not ask for "
+                "another."
+            ),
+        }
+    new_name = (name or "").strip()
+    if not texting.plausible_name(new_name):
+        return {
+            "ok": False,
+            "error": "name_not_plausible",
+            "note": (
+                "That does not read as a name a person goes by "
+                "either, so it was NOT saved. Ask once more, "
+                "plainly: 'What name should I use for you?' — and "
+                "save only the name they answer with."
+            ),
+        }
+    number = texting.canonical(verdict.get("number") or "")
+    if not number:
+        return {
+            "ok": False,
+            "error": "no_caller_number",
+            "note": (
+                "This call has no caller number on its setup "
+                "verdict, so no record can be updated. Do not "
+                "promise the name was saved."
+            ),
+        }
+    entry = texting.add_optin(new_name, number, source="call-name-ask")
+    if entry is None:
+        return {
+            "ok": False,
+            "error": "store_failed",
+            "note": (
+                "The name could NOT be saved — the opt-in store "
+                "refused it. Do not promise it was. Use the name "
+                "they gave for the rest of this call anyway, and "
+                "let it be re-asked on a later call."
+            ),
+        }
+    # The rest of THIS call uses the real name too: the session's
+    # verdict is the prompt's source for the name on record (see
+    # brain._optin_line and the client brief), so update it in
+    # place rather than leaving the handle in her instructions
+    # until the next call.
+    session.caller_optin = {
+        **verdict,
+        "name": new_name,
+        "name_plausible": True,
+    }
+    return {
+        "ok": True,
+        "saved": True,
+        "name": new_name,
+        "note": (
+            "Saved to the opt-in record for this caller's "
+            "number. Use this name for the rest of the call — "
+            "it is the name they go by — and every later call "
+            "will greet them by it. Do not ask again."
+        ),
+    }
+
+
+def execute_name_save(session, tool_input):
+    """Tool entry point: returns a JSON string for the
+    tool_result. The only input is the name the caller gave;
+    the number it lands on comes from the session's setup
+    verdict, so nothing in the input can steer the write to
+    another person's record."""
+    try:
+        return json.dumps(
+            save_caller_name(session, (tool_input or {}).get("name", ""))
+        )
+    except Exception as exc:  # noqa: BLE001 - a save must never crash a call
+        return json.dumps(
+            {
+                "ok": False,
+                "error": f"name_save_failed:{exc}",
+                "note": (
+                    "The name could not be saved right now. Do not "
+                    "promise it was. Use the name they gave for "
+                    "the rest of this call anyway."
+                ),
+            }
+        )
+
+
+# ---------------------------------------------------------------------------
+# The CLIENT BRIEF (Dec 28, 2026, brain 2026-12-28.5): what she
+# knows about a recognized caller, in front of her when the
+# call opens. The greeting decision tree (TWIN_BRAIN, HOW A
+# CALL OPENS) scales with past interaction — no history: the
+# greeting by name stands alone; WITH history: the opening is
+# informed by it. This is that history, assembled in code at
+# prompt time from the line's own records, the same sources
+# recall reads:
+#
+# - this store: the caller's earlier messages and texts
+#   (message records, source in-call-tool / end-of-call-sweep /
+#   inbound-sms) and the bare fact of their earlier calls
+#   (call-log records), newest first. Field reports are the
+#   relay's own diagnostics and are never included; records
+#   from the current call are excluded — the brief is about
+#   EARLIER contact.
+# - texting's outcome ledger (text-sends.jsonl beside this
+#   store): the texts that actually went out to this number —
+#   links by their table label, bill links by bill, meeting
+#   links by committee — newest first, successes only.
+#
+# Interests are derived ONLY from those recorded sends: the
+# subjects a client has actually been texted are the topics
+# the record shows they asked about. There is no interests
+# field anywhere in the relay, and none is invented here;
+# what their messages were about stands in the interaction
+# lines themselves, in their own words, for her to read.
+#
+# Bounded by design (Steve's standing caps discipline): at
+# most BRIEF_MAX_INTERACTIONS interaction lines and
+# BRIEF_MAX_TRANSACTIONS send lines, message text clipped to
+# BRIEF_SNIPPET chars — a few lines of context on every turn
+# of a recognized caller's call, never a growing history
+# dump. Gated on the session's setup verdict, like the
+# opt-in line: a caller who is not on the list gets no brief,
+# ever. Never raises: any failure reads as no brief.
+# ---------------------------------------------------------------------------
+
+BRIEF_MAX_INTERACTIONS = 3
+BRIEF_MAX_TRANSACTIONS = 3
+BRIEF_SNIPPET = 140
+
+
+def _sends_path():
+    """text-sends.jsonl beside this store (texting._log_outcome's
+    file: in deployment both live in the same data directory)."""
+    return os.path.join(
+        os.path.dirname(store_path()) or ".", "text-sends.jsonl"
+    )
+
+
+def _brief_snippet(text):
+    text = " ".join((text or "").split())
+    if len(text) <= BRIEF_SNIPPET:
+        return text
+    return text[:BRIEF_SNIPPET].rstrip() + "…"
+
+
+def _brief_interactions(number, exclude_call_sid):
+    """This number's earlier interactions from the store,
+    newest first, capped: messages and texts in the caller's
+    own words (clipped), call-log records as the bare fact of
+    a call. Matching is by the record's caller_number, with
+    the callback_number fallback messages_for_number uses;
+    field reports are excluded by kind."""
+    out = []
+    for record in reversed(_read_all_records()):
+        if record.get("kind") == "field_report":
+            continue  # the relay's own notes, never client history
+        if exclude_call_sid and record.get("call_sid") == exclude_call_sid:
+            continue  # the brief is about EARLIER calls
+        rec_num = texting.canonical(record.get("caller_number") or "")
+        if not rec_num:
+            rec_num = texting.canonical(record.get("callback_number") or "")
+        if rec_num != number:
+            continue
+        when = _when_line(record)
+        if not when:
+            continue
+        if record.get("kind") == "call_log":
+            line = f"{when}: called this line"
+            duration = record.get("duration")
+            if isinstance(duration, int) and duration > 0:
+                line += f" ({duration} seconds)"
+            detail = _brief_snippet(record.get("message") or "")
+            if detail:
+                line += f" — {detail}"
+        elif (record.get("source") or "") == "inbound-sms":
+            line = f"{when}: texted — “{_brief_snippet(record.get('message'))}”"
+        else:
+            line = f"{when}: left a message — “{_brief_snippet(record.get('message'))}”"
+        out.append(line)
+        if len(out) >= BRIEF_MAX_INTERACTIONS:
+            break
+    return out
+
+
+def _send_subject(record):
+    """What one recorded send was, in plain words: a bill's
+    Legislature links by bill, a meeting link by committee,
+    a table link by its LINKS label."""
+    bill = (record.get("bill") or "").strip()
+    if bill:
+        return f"the Legislature links for {bill}"
+    meeting = record.get("meeting")
+    if isinstance(meeting, dict):
+        label = (
+            (meeting.get("display") or "").strip()
+            or (meeting.get("committee") or "").strip()
+        )
+        return f"a committee meeting link ({label})" if label else "a committee meeting link"
+    if (record.get("committee") or "").strip():
+        return f"a committee meeting link ({record['committee'].strip()})"
+    link = (record.get("link") or "").strip()
+    entry = texting.LINKS.get(link)
+    if entry:
+        return entry.get("label") or link
+    return link or "a link"
+
+
+def _brief_sends(number):
+    """Successful texts to this number from texting's outcome
+    ledger, newest first, capped: (when, subject) pairs. A
+    refused or failed send is not a transaction and never
+    appears."""
+    path = _sends_path()
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for ln in fh:
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                record = json.loads(ln)
+            except json.JSONDecodeError:
+                continue
+            if not record.get("ok"):
+                continue
+            if texting.canonical(record.get("to") or "") != number:
+                continue
+            when = _when_line(record)
+            if not when:
+                continue
+            out.append((when, _send_subject(record)))
+    return list(reversed(out))[:BRIEF_MAX_TRANSACTIONS]
+
+
+def client_brief(session):
+    """The CLIENT BRIEF for this call's system prompt, or ""
+    when there is none: the caller is not on the opt-in list
+    (the setup verdict decides — the same single verdict the
+    opt-in line states), or the line holds no earlier contact
+    with them, in which case the greeting by name stands
+    alone and no brief is carried."""
+    try:
+        verdict = getattr(session, "caller_optin", None) or {}
+        if not verdict.get("opted_in"):
+            return ""
+        number = texting.canonical(verdict.get("number") or "")
+        if not number:
+            return ""
+        interactions = _brief_interactions(
+            number, getattr(session, "call_sid", None)
+        )
+        sends = _brief_sends(number)
+        if not interactions and not sends:
+            return ""
+        name = (verdict.get("name") or "").strip()
+        lines = [
+            "CLIENT BRIEF — "
+            + (name or "this caller")
+            + ": what this line's own records hold from earlier "
+            "contact with this client, assembled in code when "
+            "this call connected. It is the history behind the "
+            "greeting: let it inform how you open and answer, "
+            "the way you would with a client you know. Do not "
+            "recite it or read it back as a list, and never "
+            "mention any other caller."
+        ]
+        if interactions:
+            lines.append("Recent interactions with this client:")
+            lines.extend("- " + line for line in interactions)
+        if sends:
+            lines.append("Recent texts sent to them:")
+            lines.extend(
+                f"- {when}: texted {subject}" for when, subject in sends
+            )
+            subjects = []
+            for _, subject in sends:
+                if subject not in subjects:
+                    subjects.append(subject)
+            lines.append(
+                "What the record shows they have asked about: "
+                + "; ".join(subjects)
+                + "."
+            )
+        return "\n".join(lines)
+    except Exception:  # noqa: BLE001 - a brief must never break a call
+        return ""
 
 
 # ---------------------------------------------------------------------------
