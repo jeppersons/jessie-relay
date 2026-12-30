@@ -206,6 +206,25 @@ with the usual footnotes). The page stays unpromoted: nothing
 in the twin's instructions offers it; it goes out only when a
 caller asks for more about Karellen. Every other link keeps
 the old rule.
+
+Dec 29, 2026 (brain 2026-12-29.2): LINKS grows to forty-four —
+karellen_speech (Karellen's speech 'Straight, the First Time',
+https://mtolympusproject.org/straight-the-first-time/) and
+three_economies (the Karellen film 'Three Economies',
+https://mtolympusproject.org/three-economies/) join the table.
+Both pieces were published Dec 29 with no way for the twin to
+hand them out. Steve directed both into his command set
+rather than the open list: they join comic, gravity_well,
+series and dashboard as Steve-directed exception links, on
+the identical terms stated in TWIN_BRAIN.md — the exception
+set is now six links, and nothing about the exception lives
+in this module. OPEN_LINKS is unchanged. For callers the two
+links are gated like the rest: recipient pinned to the
+caller, the session setup verdict the only gate, the session
+ledger against repeats. TOOL_DEFINITIONS below is updated to
+match; the consent gate is unchanged. The three tiers — open,
+Steve's command, behind the opt-in — are drawn in
+LINK-TIERS-INFOGRAPHIC-2026-12-29.png at the repo root.
 """
 
 import json
@@ -678,6 +697,29 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "karellen_speech": {
+        "label": "Karellen's speech 'Straight, the First Time'",
+        "url": "https://mtolympusproject.org/straight-the-first-time/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Straight, "
+            "the First Time - Karellen's speech: a fact-based "
+            "answering system for the Utah Legislature - not an "
+            "oracle, a witness, one that shows its work. "
+            "https://mtolympusproject.org/straight-the-first-time/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=karellen_speech "
+            "Reply STOP to end."
+        ),
+    },
+    "three_economies": {
+        "label": "the Karellen film 'Three Economies'",
+        "url": "https://mtolympusproject.org/three-economies/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Three "
+            "Economies - Karellen's film: America, China, and "
+            "Europe, one view from the station window each. "
+            "https://mtolympusproject.org/three-economies/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=three_economies "
+            "Reply STOP to end."
+        ),
+    },
 }
 
 
@@ -698,7 +740,10 @@ LINKS = {
 # send is otherwise identical to any other send: recipient
 # pinned to the caller, the session ledger against repeats,
 # every decision audited — only the membership gate is lifted,
-# and only for the keys named here.
+# and only for the keys named here. Dec 29, 2026 (brain
+# 2026-12-29.2): karellen_speech and three_economies join the
+# table gated like the rest — Steve put them in his command
+# set, not here; this set is unchanged.
 OPEN_LINKS = {"optin_form", "welcome", "karellen_welcome"}
 
 
@@ -1235,6 +1280,8 @@ TOOL_DEFINITIONS = [
                         "notebook_hundred_interviews",
                         "comic",
                         "gravity_well",
+                        "karellen_speech",
+                        "three_economies",
                     ],
                     "description": "Which approved link to send.",
                 },

@@ -12,6 +12,50 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-29.2 — two new Karellen links, on Steve's command
+**December 29, 2026**
+
+- The problem set: on December 29 the project published
+  two new Karellen pieces — "Straight, the First Time,"
+  his speech on the fact-based answering system built
+  for the Utah Legislature
+  (https://mtolympusproject.org/straight-the-first-time/),
+  and "Three Economies," the film of America, China, and
+  Europe seen from the station window
+  (https://mtolympusproject.org/three-economies/) — and
+  the twin had no way to hand either of them out. A link
+  that is not in her table has no path to a caller's
+  phone; the table is the whole of what she can send.
+- Steve's direction: both links join the table, and
+  NOT the open list. The open list is unchanged — the
+  opt-in form, Welcome Aboard, and Welcome from
+  Karellen remain the only links textable without an
+  opt-in. The two new links go into Steve's command set
+  instead: they join the comic, the gravity well film,
+  the series page, and the dashboard as Steve-directed
+  exception links, and the exception set grows from
+  four to six. As always the exception lives outside
+  the twin's own send path — it is Steve's word, run
+  from the main desk; for callers the two links are
+  gated like every other non-open link: recipient
+  pinned to the caller, the session setup verdict the
+  only gate, the session ledger against repeats.
+- The change: `texting.LINKS` grows from forty-two to
+  forty-four (`karellen_speech`, `three_economies`),
+  the `send_link_text` tool enum matches the table key
+  for key, `OPEN_LINKS` is untouched, TWIN_BRAIN's
+  spoken list, spoken addresses, and exception wording
+  move with the table, and the instruction version
+  stamp reads 2026-12-29.2.
+- The tier map — "What Jessie Can Hand Out," the
+  three tiers as they now stand: three open links,
+  six on Steve's command, thirty-five behind the
+  opt-in — forty-four in all — is published on the
+  Devpost gallery, with the project "Jessie — a voice
+  AI agent with footnotes," where the project's
+  documentation lives. This repo carries the code
+  and this changelog, not the graphic.
+
 ## Security test — the Dec 29 owner-gate test, published in full
 **December 29, 2026 · documentation post**
 

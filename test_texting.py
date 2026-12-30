@@ -21,10 +21,12 @@ Proves:
    Dec 22 and Dec 23, 2026, Dec 25, 2026 — twice, the second
    time for brain 2026-12-25.3's comic and gravity_well — and
    Dec 27, 2026 for brain 2026-12-27.1's optin_form, and
-   Dec 28, 2026 for brain 2026-12-28.1's welcome, and
-   Dec 28, 2026 for brain 2026-12-28.2's karellen_welcome):
+   Dec 28, 2026 for brain 2026-12-28.1's welcome,
+   Dec 28, 2026 for brain 2026-12-28.2's karellen_welcome,
+   and Dec 29, 2026 for brain 2026-12-29.2's karellen_speech
+   and three_economies):
    LINKS holds
-   exactly the forty-two approved links, and the
+   exactly the forty-four approved links, and the
    send_link_text tool definition's link enum matches LINKS key
    for key — the two gates on the same list can never drift
    apart silently.
@@ -172,6 +174,19 @@ Proves:
     opt-in line stating the greeting as a fact about
     the call ("already greeted") instead of an
     instruction to greet.
+22. The two new Karellen links (Dec 29, 2026, brain
+    2026-12-29.2): karellen_speech (Karellen's speech
+    'Straight, the First Time') and three_economies (the
+    Karellen film 'Three Economies') join LINKS — and
+    they are NOT open links. Steve directed both into his
+    command set (the exception set grows from four to six
+    in TWIN_BRAIN's wording, run from the main desk, not
+    from this line), so for callers they are gated like
+    the rest: a stranger's send refuses with no network
+    attempt, and OPEN_LINKS stays exactly {optin_form,
+    welcome, karellen_welcome}. The version pin in
+    section 12 reads 2026-12-29.2, and the exception pin
+    reads Steve's six exceptions.
 """
 
 import json
@@ -312,9 +327,10 @@ def main():
     # comic and gravity_well added Dec 25 for brain 2026-12-25.3,
     # optin_form added Dec 27 for brain 2026-12-27.1, welcome
     # added Dec 28 for brain 2026-12-28.1, karellen_welcome
-    # added Dec 28 for brain 2026-12-28.2):
+    # added Dec 28 for brain 2026-12-28.2, karellen_speech and
+    # three_economies added Dec 29 for brain 2026-12-29.2):
     # LINKS and the tool enum are two gates on the same list and
-    # must agree exactly — forty-two links, no more, no fewer.
+    # must agree exactly — forty-four links, no more, no fewer.
     expected_links = {
         "front_door", "bottle", "website", "meet_jessie", "briefing",
         "briefing_report", "briefing_quiz", "briefing_tracker",
@@ -328,14 +344,15 @@ def main():
         "optin_form", "welcome", "karellen_welcome",
         "notebook_briefing_room", "notebook_ai_constitution",
         "notebook_hundred_interviews", "comic", "gravity_well",
+        "karellen_speech", "three_economies",
     }
     assert set(texting.LINKS) == expected_links, sorted(texting.LINKS)
     tool = next(
         t for t in texting.TOOL_DEFINITIONS if t["name"] == "send_link_text"
     )
     enum = tool["input_schema"]["properties"]["link"]["enum"]
-    assert set(enum) == expected_links and len(enum) == 42, enum
-    print("7. approved link set pinned: 42 links, LINKS == tool enum OK")
+    assert set(enum) == expected_links and len(enum) == 44, enum
+    print("7. approved link set pinned: 44 links, LINKS == tool enum OK")
 
     # 8. the single-verdict send path (Dec 24, 2026): the tool's
     # recipient is pinned to the session's setup verdict, that
@@ -722,7 +739,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-29.1",
+        "INSTRUCTION VERSION: 2026-12-29.2",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -733,9 +750,11 @@ def main():
         "PLAY-toh",
         "too-ILL-uh",
         "HURR-uh-kin",
-        # Brain pins for 2026-12-26.1: four exceptions, Part E's
-        # scheduled self-checks, and the exchanges rule.
-        "Steve's four exceptions",
+        # Brain pins for 2026-12-26.1: the exceptions, Part E's
+        # scheduled self-checks, and the exchanges rule. (The
+        # exception set was four under 2026-12-26.1; brain
+        # 2026-12-29.2 grows it to six — the pin reads six.)
+        "Steve's six exceptions",
         "Act once, and trust the ledger",
         "do not re-verify with the caller",
         "three or four exchanges, no more",
@@ -1414,6 +1433,38 @@ def main():
           "soul state the opening as already spoken; the "
           "opt-in line states the greeting as a fact about "
           "the call, not an instruction to greet")
+
+    # 22. The two new Karellen links (Dec 29, 2026, brain
+    # 2026-12-29.2): karellen_speech and three_economies are
+    # in the table with Steve's labels and URLs, and they are
+    # NOT open links — Steve put them in his command set, so
+    # a stranger's send refuses with no network attempt, and
+    # OPEN_LINKS is still exactly the three.
+    assert texting.LINKS["karellen_speech"]["label"] == (
+        "Karellen's speech 'Straight, the First Time'"
+    )
+    assert texting.LINKS["karellen_speech"]["url"] == (
+        "https://mtolympusproject.org/straight-the-first-time/"
+    )
+    assert texting.LINKS["three_economies"]["label"] == (
+        "the Karellen film 'Three Economies'"
+    )
+    assert texting.LINKS["three_economies"]["url"] == (
+        "https://mtolympusproject.org/three-economies/"
+    )
+    assert "karellen_speech" not in texting.OPEN_LINKS
+    assert "three_economies" not in texting.OPEN_LINKS
+    assert texting.OPEN_LINKS == {
+        "optin_form", "welcome", "karellen_welcome",
+    }, texting.OPEN_LINKS
+    for key22 in ("karellen_speech", "three_economies"):
+        out = texting.send_link_text(
+            "+18015550142", key22, opener=boom12
+        )
+        assert out["ok"] is False and out["error"] == "not_opted_in", out
+    print("22. two new Karellen links: in the table with "
+          "Steve's labels and URLs, NOT open — a stranger's "
+          "send refuses; OPEN_LINKS still exactly the three")
 
     print("ALL TEXTING TESTS PASSED")
 
