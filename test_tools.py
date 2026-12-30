@@ -27,6 +27,13 @@ No network, no real credentials. Proves:
    a cap_event record. The phrase and PIN used here are DUMMY
    values injected through the environment — the real secrets
    appear in no test.
+7. Numbered additional phrase slots (brain 2026-12-30.2): beside
+   the primary phrase secret, the slots OWNER_CHALLENGE_PHRASE_2,
+   _3 and _4 each hold another accepted phrase, checked with the
+   same matching rules. Any one of them unlocks; a slot set alone
+   (primary unset) still arms the phrase stage; no slot set at
+   all leaves the phrase path closed. All phrases here are DUMMY
+   values, as in section 6.
 """
 
 import asyncio
@@ -1097,6 +1104,127 @@ finally:
     google_tools.execute_tool = _real_exec6
     jb._call_anthropic = _real_call6
     for _k, _v in _ch_env.items():
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
+
+# 7. Numbered additional phrase slots (Dec 30, 2026, brain
+# 2026-12-30.2) ------------------------------------------------
+# The primary keeps section 6's dummy; the numbered slots get
+# their own DUMMY phrases, injected through the environment
+# exactly as Fly injects the real secrets. No real phrase
+# appears in this file.
+_DUMMY_PHRASE_2 = "zulu yankee xray whiskey victor"
+_DUMMY_PHRASE_4 = "mike november oscar papa"
+_SLOT_KEYS = (
+    "OWNER_CHALLENGE_PHRASE",
+    "OWNER_CHALLENGE_PHRASE_2",
+    "OWNER_CHALLENGE_PHRASE_3",
+    "OWNER_CHALLENGE_PHRASE_4",
+    "OWNER_PIN_HASH",
+)
+_slot_env = {_k: os.environ.get(_k) for _k in _SLOT_KEYS}
+
+
+def _set_phrase_slots(**slots):
+    for _k in _SLOT_KEYS:
+        os.environ.pop(_k, None)
+    for _k, _v in slots.items():
+        os.environ[_k] = _v
+
+
+try:
+    # Primary + slots 2 and 4 set; slot 3 unset.
+    _set_phrase_slots(
+        OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE,
+        OWNER_CHALLENGE_PHRASE_2=_DUMMY_PHRASE_2,
+        OWNER_CHALLENGE_PHRASE_4=_DUMMY_PHRASE_4,
+    )
+    check(
+        "slots: configured phrases list primary first, set slots in order",
+        brain_mod._owner_phrases()
+        == [_DUMMY_PHRASE, _DUMMY_PHRASE_2, _DUMMY_PHRASE_4],
+    )
+    check(
+        "slots: exact slot-2 phrase matches",
+        brain_mod._phrase_matches(_DUMMY_PHRASE_2),
+    )
+    check(
+        "slots: garbled slot-2 phrase matches (last word garbled)",
+        brain_mod._phrase_matches("Zulu, yankee xray whiskey vikter"),
+    )
+    check(
+        "slots: exact slot-4 phrase matches",
+        brain_mod._phrase_matches(_DUMMY_PHRASE_4),
+    )
+    check(
+        "slots: primary still matches beside the slots",
+        brain_mod._phrase_matches(_DUMMY_PHRASE),
+    )
+    check(
+        "slots: wrong phrase still does not match",
+        not brain_mod._phrase_matches("the weather is nice today"),
+    )
+
+    # Primary alone: the pre-.2 deployment shape, unchanged.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE)
+    check(
+        "slots: primary set alone is the only configured phrase",
+        brain_mod._owner_phrases() == [_DUMMY_PHRASE]
+        and brain_mod._phrase_matches(_DUMMY_PHRASE)
+        and not brain_mod._phrase_matches(_DUMMY_PHRASE_2),
+    )
+
+    # Nothing set: the phrase path is closed (fail closed).
+    _set_phrase_slots()
+    check(
+        "slots: nothing set means no phrase configured",
+        brain_mod._owner_phrases() == []
+        and not brain_mod._phrase_configured(),
+    )
+    check(
+        "slots: nothing set means nothing matches",
+        not brain_mod._phrase_matches(_DUMMY_PHRASE)
+        and not brain_mod._phrase_matches(_DUMMY_PHRASE_2),
+    )
+
+    # Slot 2 alone (primary unset, no PIN): the phrase stage
+    # still arms, and the slot's phrase verifies the call
+    # through reply().
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_PHRASE_2)
+    check(
+        "slots: slot set alone configures the phrase stage",
+        brain_mod._phrase_configured()
+        and brain_mod._owner_phrases() == [_DUMMY_PHRASE_2],
+    )
+    _real_exec7 = google_tools.execute_tool
+    google_tools.execute_tool = _recording_execute6
+    _real_call7 = jb._call_anthropic
+    jb._call_anthropic = _plain_model6
+    try:
+        _s7 = _gate_session(_STEVE)
+        _r = json.loads(
+            jb._dispatch_tool(_s7, "list_upcoming_events", {})
+        )
+        check(
+            "slots: slot-alone dispatch requires verification",
+            _r.get("error") == "owner_verification_required",
+        )
+        check(
+            "slots: slot-alone ladder arms in the phrase stage",
+            (_s7.owner_challenge or {}).get("stage") == "phrase",
+        )
+        asyncio.run(jb.reply(_s7, _DUMMY_PHRASE_2))
+        check(
+            "slots: slot-alone phrase verifies the call",
+            _s7.owner_verified is True,
+        )
+    finally:
+        google_tools.execute_tool = _real_exec7
+        jb._call_anthropic = _real_call7
+finally:
+    for _k, _v in _slot_env.items():
         if _v is None:
             os.environ.pop(_k, None)
         else:

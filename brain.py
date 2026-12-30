@@ -129,13 +129,17 @@ def _caller_is_owner(session):
 # PIN he keys in on the keypad (DTMF reaches the brain as
 # "(pressed N)" turns; see tac_app._on_dtmf).
 #
-# The phrase and the PIN themselves are SERVER SECRETS: the
-# phrase is read at runtime from the OWNER_CHALLENGE_PHRASE
-# environment variable (a Fly secret, the OPENAI_API_KEY
-# pattern), and the PIN only as a salted hash in
-# OWNER_PIN_HASH. Neither value — nor any hint of either —
-# appears in this file, the prompt files, or any test; this
-# repo is public. When NEITHER secret is set the gate fails
+# The phrases and the PIN themselves are SERVER SECRETS:
+# the phrases are read at runtime from environment variables
+# (Fly secrets, the OPENAI_API_KEY pattern) — a primary,
+# OWNER_CHALLENGE_PHRASE, plus numbered additional slots
+# OWNER_CHALLENGE_PHRASE_2, _3 and _4 (brain 2026-12-30.2);
+# any one configured phrase opens the gate, and adding
+# another later is a new secret, not a code change. The PIN
+# is held only as a salted hash in OWNER_PIN_HASH. No value
+# — nor any hint of one — appears in this file, the prompt
+# files, or any test; this repo is public. When NO phrase
+# slot and no PIN secret is set the gate fails
 # closed: the tools stay locked for every caller, Steve's
 # number included, and the twin defers — an unconfigured
 # second factor must never silently become no factor.
@@ -157,9 +161,46 @@ _DTMF_TURN_RE = re.compile(r"^\(pressed\s+(\S+)\)$")
 
 
 def _owner_phrase():
-    """The expected challenge phrase, from the environment —
+    """The primary challenge phrase, from the environment —
     or "" when the secret is not set on this deployment."""
     return os.environ.get("OWNER_CHALLENGE_PHRASE", "").strip()
+
+
+# Numbered additional phrase slots (brain 2026-12-30.2):
+# beside the primary, a deployment may carry any of these,
+# each a server secret like the primary and each checked
+# with the same matching rules, so a short secondary phrase
+# can stand beside a long primary one. An unset slot simply
+# never matches; extending the list is the only code change
+# a fifth phrase would ever need.
+_OWNER_PHRASE_EXTRA_SLOTS = (
+    "OWNER_CHALLENGE_PHRASE_2",
+    "OWNER_CHALLENGE_PHRASE_3",
+    "OWNER_CHALLENGE_PHRASE_4",
+)
+
+
+def _owner_phrases():
+    """Every configured challenge phrase, primary first —
+    an empty list when no phrase secret is set on this
+    deployment."""
+    phrases = []
+    primary = _owner_phrase()
+    if primary:
+        phrases.append(primary)
+    for name in _OWNER_PHRASE_EXTRA_SLOTS:
+        value = os.environ.get(name, "").strip()
+        if value:
+            phrases.append(value)
+    return phrases
+
+
+def _phrase_configured():
+    """True when at least one phrase slot is set — the
+    fail-closed checks ask this, never a single slot, so a
+    deployment carrying only a numbered slot still has a
+    working phrase stage."""
+    return bool(_owner_phrases())
 
 
 def _owner_pin_configured():
@@ -179,18 +220,29 @@ def _phrase_tokens(text):
 
 
 def _phrase_matches(heard_text):
-    """True when what was heard is the challenge phrase, up
-    to transcription garbling. Exact after normalization, or
-    the phrase's key tokens (length >= 2) appear in order in
-    the heard tokens with at most one missing — a dropped or
-    substituted word in a nine-word phrase still opens; a
-    different sentence does not. A long utterance is never a
-    match: the phrase is a phrase, not a paragraph that
-    happens to contain the words."""
-    expected = _phrase_tokens(_owner_phrase())
+    """True when what was heard is one of the configured
+    challenge phrases, up to transcription garbling. Every
+    configured phrase — the primary and any numbered slot
+    that is set — is checked with the same rules (see
+    _phrase_matches_one); unset slots contribute nothing, so
+    with no phrase set at all this is always False."""
+    heard = _phrase_tokens(heard_text)
+    return any(
+        _phrase_matches_one(heard, _phrase_tokens(phrase))
+        for phrase in _owner_phrases()
+    )
+
+
+def _phrase_matches_one(heard, expected):
+    """One phrase against what was heard. Exact after
+    normalization, or the phrase's key tokens (length >= 2)
+    appear in order in the heard tokens with at most one
+    missing — a dropped or substituted word in a nine-word
+    phrase still opens; a different sentence does not. A
+    long utterance is never a match: the phrase is a phrase,
+    not a paragraph that happens to contain the words."""
     if not expected:
         return False
-    heard = _phrase_tokens(heard_text)
     if heard == expected:
         return True
     if len(heard) > len(expected) + 6:
@@ -966,7 +1018,7 @@ class JessieBrain:
             # the ordinary farewell path runs.
             session.owner_challenge = None
             return None
-        if _owner_phrase():
+        if _phrase_configured():
             if _phrase_matches(caller_text):
                 return {
                     "proceed_text": self._challenge_success(session, "phrase")
@@ -1128,10 +1180,10 @@ class JessieBrain:
         ch = getattr(session, "owner_challenge", None)
         if not isinstance(ch, dict):
             ch = session.owner_challenge = {
-                "stage": "phrase" if _owner_phrase() else "pin",
+                "stage": "phrase" if _phrase_configured() else "pin",
                 "attempts": 0,
                 "pin_digits": "",
-                "pin_offered": not _owner_phrase(),
+                "pin_offered": not _phrase_configured(),
                 "failed": False,
             }
         return ch
@@ -1163,7 +1215,7 @@ class JessieBrain:
                     ),
                 }
             )
-        if not _owner_phrase() and not _owner_pin_configured():
+        if not _phrase_configured() and not _owner_pin_configured():
             return json.dumps(
                 {
                     "ok": False,
@@ -1184,7 +1236,7 @@ class JessieBrain:
                 }
             )
         self._arm_owner_challenge(session)
-        if _owner_phrase():
+        if _phrase_configured():
             ask = (
                 "Ask for the owner challenge phrase, in your "
                 "own words — for example: 'Before I look at "

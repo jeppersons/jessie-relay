@@ -199,7 +199,10 @@ Proves:
     texting.tool_definitions_for filters the six out of the
     send tool's enum and prose for non-owners while the
     canonical TOOL_DEFINITIONS stays whole. The version pin
-    in section 12 now reads 2026-12-30.1.
+    in section 12 now reads 2026-12-30.1 (brain 2026-12-30.2
+    bumps the pin to 2026-12-30.2; nothing else in this file
+    changes for the numbered phrase slots — they are proven in
+    test_tools.py section 7).
 """
 
 import json
@@ -752,7 +755,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-30.1",
+        "INSTRUCTION VERSION: 2026-12-30.2",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",

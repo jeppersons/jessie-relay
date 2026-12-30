@@ -12,6 +12,52 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-30.2 — numbered additional phrase slots for the owner challenge
+**December 30, 2026**
+
+- The problem set: brain 2026-12-30.1's owner challenge
+  accepts exactly one phrase. Steve's phrase for the line
+  is a long one, and a long phrase is the one most likely
+  to be garbled by speech recognition or misremembered in
+  the moment — the Dec 30 proof calls showed both failure
+  shapes before the mechanism itself was proven. He wants
+  a short secondary phrase standing beside the long one,
+  as a permanent alternate he can always fall back to,
+  without weakening the primary.
+- Steve's direction: a second phrase slot, named like
+  "phrase two" and extensible the same way — numbered
+  slots, so adding another phrase later is a new server
+  secret, never another code change.
+- The change (brain.py): the phrase check now scans the
+  primary phrase (OWNER_CHALLENGE_PHRASE) and the
+  numbered additional slots OWNER_CHALLENGE_PHRASE_2,
+  OWNER_CHALLENGE_PHRASE_3 and OWNER_CHALLENGE_PHRASE_4,
+  each read at runtime from its environment variable and
+  each matched with the same normalized, key-token
+  sequence rules the primary has always used — any one
+  configured phrase verifies the call. A slot that is
+  unset or empty simply never matches; a deployment
+  carrying only a numbered slot still arms the phrase
+  stage, and with no slot set at all the phrase path
+  stays closed, exactly as before. Fail-closed semantics,
+  the lockout ladder (three phrase attempts with
+  read-back, then the keypad PIN, then fail-closed with
+  an owner_gate_failed record), the link gates, the
+  wallet caps and the keypad PIN path are all unchanged,
+  and neither are the values: every phrase lives only as
+  a Fly secret — no phrase, primary or additional,
+  appears in this repository.
+- Version stamp: TWIN_BRAIN.md is now 2026-12-30.2; its
+  text describes the mechanism (a primary phrase plus
+  numbered additional phrase slots, each held as a server
+  secret) without carrying any value. Deploy note: this
+  build adds no required step — set
+  OWNER_CHALLENGE_PHRASE_2 (and _3, _4 as wanted) with
+  flyctl secrets set whenever Steve wants another phrase
+  live; unset slots stay inert.
+
+---
+
 ## Brain 2026-12-30.1 — the link tier moves into code, wallet caps, and an owner challenge
 **December 30, 2026**
 
