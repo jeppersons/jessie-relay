@@ -12,6 +12,70 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-30.3 — catch phrases in the numbered slots, and the apostrophe repair
+**December 30, 2026**
+
+- The problem set: the Dec 30 diagnostic battery ran brain
+  2026-12-30.2's owner challenge against the speech it
+  actually has to survive, and the ladder, the gates and
+  every configuration behaved exactly as designed — the
+  matcher did not. Two defects, both in how a phrase is
+  compared to what was heard. First, the tokenizer split
+  contractions on the apostrophe (a stored phrase's
+  contractions became token pairs like don/t), while
+  speech recognition returns the joined forms (dont) —
+  the tokenizer was doing the opposite of what its own
+  docstring says it does, and plain ASR apostrophe loss
+  could never match. Second, the strict scan's
+  one-missing-word tolerance only ever applied at the END
+  of a phrase: the scan stops at the first unmatched word,
+  so a word dropped mid-phrase forfeited everything after
+  it. A long stored phrase failed every realistic spoken
+  variant the battery tried.
+- Steve's direction: the primary phrase and the keypad
+  PIN are the strict factors, and they stay strict. The
+  numbered slots are something else — conversational
+  catch phrases, the kind of thing a person says out loud
+  with someone possibly listening, when they're afraid
+  somebody's looking over their shoulder. A catch is not
+  a recitation: verify it on its opening words. The
+  everyday door stays the short primary; the catches are
+  for the moments when a full recitation isn't
+  practical.
+- The change (brain.py): two matcher changes, nothing
+  else. (1) The apostrophe repair: the phrase tokenizer
+  now drops apostrophes outright, joining a contraction
+  into one token on both sides of the comparison, so a
+  stored contraction and its ASR-joined form are the
+  same token — the code now does what its docstring
+  always claimed. No other tokenization or strictness
+  changes. (2) The catch rule: a numbered-slot phrase
+  (OWNER_CHALLENGE_PHRASE_2, _3, _4) now matches when its
+  first four key tokens — all of them, for a phrase with
+  fewer than four — appear in order among the heard
+  tokens; extra heard words before, between or after
+  them do not hurt, and a missing or substituted token
+  among the first four fails. The PRIMARY phrase
+  (OWNER_CHALLENGE_PHRASE) keeps the existing matcher
+  exactly as it was: a mid-phrase dropped word still
+  fails it, by design. The lockout ladder (three phrase
+  attempts with read-back, then the keypad PIN, then
+  fail-closed with an owner_gate_failed record), the
+  PIN path, the link gates, the wallet caps and the
+  number gate are all unchanged, and so are the values:
+  every phrase lives only as a Fly secret — no phrase
+  appears in this repository.
+- Version stamp: TWIN_BRAIN.md is now 2026-12-30.3; its
+  text describes the mechanism (the primary and the PIN
+  as the strict factors; the numbered slots as
+  conversational catch phrases verified on their opening
+  words) without carrying any value. Deploy note: this
+  build adds no required step — the slots already set
+  keep working, now under the catch rule; unset slots
+  stay inert.
+
+---
+
 ## Brain 2026-12-30.2 — numbered additional phrase slots for the owner challenge
 **December 30, 2026**
 

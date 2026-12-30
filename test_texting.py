@@ -202,7 +202,10 @@ Proves:
     in section 12 now reads 2026-12-30.1 (brain 2026-12-30.2
     bumps the pin to 2026-12-30.2; nothing else in this file
     changes for the numbered phrase slots — they are proven in
-    test_tools.py section 7).
+    test_tools.py section 7; brain 2026-12-30.3 bumps the pin
+    to 2026-12-30.3; nothing else in this file changes for the
+    catch phrases or the apostrophe repair — they are proven
+    in test_tools.py section 8).
 """
 
 import json
@@ -755,7 +758,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-30.2",
+        "INSTRUCTION VERSION: 2026-12-30.3",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",

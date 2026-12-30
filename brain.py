@@ -135,8 +135,13 @@ def _caller_is_owner(session):
 # OWNER_CHALLENGE_PHRASE, plus numbered additional slots
 # OWNER_CHALLENGE_PHRASE_2, _3 and _4 (brain 2026-12-30.2);
 # any one configured phrase opens the gate, and adding
-# another later is a new secret, not a code change. The PIN
-# is held only as a salted hash in OWNER_PIN_HASH. No value
+# another later is a new secret, not a code change. The
+# primary phrase and the PIN are the strict factors; since
+# brain 2026-12-30.3 the numbered slots are conversational
+# catch phrases, verified on their opening words (Steve's
+# design: a catch is something you can say out loud with
+# someone listening, not a recitation). The PIN is held
+# only as a salted hash in OWNER_PIN_HASH. No value
 # — nor any hint of one — appears in this file, the prompt
 # files, or any test; this repo is public. When NO phrase
 # slot and no PIN secret is set the gate fails
@@ -168,11 +173,15 @@ def _owner_phrase():
 
 # Numbered additional phrase slots (brain 2026-12-30.2):
 # beside the primary, a deployment may carry any of these,
-# each a server secret like the primary and each checked
-# with the same matching rules, so a short secondary phrase
-# can stand beside a long primary one. An unset slot simply
-# never matches; extending the list is the only code change
-# a fifth phrase would ever need.
+# each a server secret like the primary. Since brain
+# 2026-12-30.3 the slots are CATCH phrases, verified on
+# their opening words rather than under the primary's
+# strict rules (Steve's design — see _phrase_matches_catch):
+# the primary phrase and the keypad PIN are the strict
+# factors, and the slots are for the moments when a full
+# recitation isn't practical. An unset slot simply never
+# matches; extending the list is the only code change a
+# fifth phrase would ever need.
 _OWNER_PHRASE_EXTRA_SLOTS = (
     "OWNER_CHALLENGE_PHRASE_2",
     "OWNER_CHALLENGE_PHRASE_3",
@@ -180,19 +189,24 @@ _OWNER_PHRASE_EXTRA_SLOTS = (
 )
 
 
-def _owner_phrases():
-    """Every configured challenge phrase, primary first —
-    an empty list when no phrase secret is set on this
-    deployment."""
+def _owner_slot_phrases():
+    """The configured numbered-slot phrases, in slot order —
+    the conversational catch phrases (see
+    _phrase_matches_catch)."""
     phrases = []
-    primary = _owner_phrase()
-    if primary:
-        phrases.append(primary)
     for name in _OWNER_PHRASE_EXTRA_SLOTS:
         value = os.environ.get(name, "").strip()
         if value:
             phrases.append(value)
     return phrases
+
+
+def _owner_phrases():
+    """Every configured challenge phrase, primary first —
+    an empty list when no phrase secret is set on this
+    deployment."""
+    primary = _owner_phrase()
+    return ([primary] if primary else []) + _owner_slot_phrases()
 
 
 def _phrase_configured():
@@ -209,32 +223,39 @@ def _owner_pin_configured():
 
 def _phrase_tokens(text):
     """Speech-recognition-tolerant token form: lowercase,
-    punctuation stripped, whitespace split. "Don't" and
-    "dont" land on the same token, as they should — the
-    check must survive the transcription layer, not grade
-    its punctuation."""
+    punctuation stripped, whitespace split. Apostrophes
+    vanish outright — a contraction joins into one token —
+    so "Don't" and "dont" land on the same token, as they
+    should: the check must survive the transcription layer,
+    not grade its punctuation."""
     cleaned = "".join(
-        ch if ch.isalnum() else " " for ch in (text or "").lower()
+        ch if ch.isalnum() else ("" if ch in "'\u2019" else " ")
+        for ch in (text or "").lower()
     )
     return cleaned.split()
 
 
 def _phrase_matches(heard_text):
-    """True when what was heard is one of the configured
-    challenge phrases, up to transcription garbling. Every
-    configured phrase — the primary and any numbered slot
-    that is set — is checked with the same rules (see
-    _phrase_matches_one); unset slots contribute nothing, so
-    with no phrase set at all this is always False."""
+    """True when what was heard opens the gate with one of
+    the configured challenge phrases. The PRIMARY is the
+    strict factor and keeps the original rules (see
+    _phrase_matches_one); the numbered slots are catch
+    phrases and are verified on their opening words (see
+    _phrase_matches_catch). Unset slots contribute nothing,
+    so with no phrase set at all this is always False."""
     heard = _phrase_tokens(heard_text)
+    primary = _owner_phrase()
+    if primary and _phrase_matches_one(heard, _phrase_tokens(primary)):
+        return True
     return any(
-        _phrase_matches_one(heard, _phrase_tokens(phrase))
-        for phrase in _owner_phrases()
+        _phrase_matches_catch(heard, _phrase_tokens(phrase))
+        for phrase in _owner_slot_phrases()
     )
 
 
 def _phrase_matches_one(heard, expected):
-    """One phrase against what was heard. Exact after
+    """One phrase against what was heard — the PRIMARY's
+    rules, unchanged since brain 2026-12-30.1. Exact after
     normalization, or the phrase's key tokens (length >= 2)
     appear in order in the heard tokens with at most one
     missing — a dropped or substituted word in a nine-word
@@ -258,6 +279,33 @@ def _phrase_matches_one(heard, expected):
         matched += 1
         pos += 1
     return matched >= len(key) - 1 and matched >= 0.8 * len(key)
+
+
+def _phrase_matches_catch(heard, expected):
+    """One numbered-slot catch phrase against what was
+    heard (brain 2026-12-30.3, Steve's design). The slots
+    are conversational catch phrases — the kind of thing a
+    person says naturally, with someone possibly listening —
+    not recitations, so they are verified on their OPENING
+    WORDS: the phrase's first four key tokens (length >= 2;
+    all of them when the phrase has fewer than four) must
+    appear in order among the heard tokens. Extra heard
+    words before, between or after those tokens do not
+    hurt; a missing or substituted token among the first
+    four fails. The strict factors are the primary phrase
+    and the keypad PIN; a catch phrase sits behind the same
+    number gate and attempt ladder as everything else."""
+    if not expected:
+        return False
+    key = [tok for tok in expected if len(tok) >= 2] or expected
+    pos = 0
+    for tok in key[:4]:
+        while pos < len(heard) and heard[pos] != tok:
+            pos += 1
+        if pos >= len(heard):
+            return False
+        pos += 1
+    return True
 
 
 def hash_owner_pin(pin, salt=None):

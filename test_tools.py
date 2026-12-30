@@ -34,6 +34,17 @@ No network, no real credentials. Proves:
    (primary unset) still arms the phrase stage; no slot set at
    all leaves the phrase path closed. All phrases here are DUMMY
    values, as in section 6.
+8. Catch phrases in the numbered slots, and the apostrophe
+   repair (brain 2026-12-30.3): the tokenizer drops
+   apostrophes outright, so a stored contraction and its
+   ASR-joined form are the same token — for the primary's
+   strict matcher too. And a numbered-slot phrase is a
+   conversational catch, verified on its first four key
+   tokens in order: extra heard words before, between or
+   after them do not hurt; a missing or substituted token
+   among the first four fails. The primary keeps the strict
+   rules unchanged. All phrases here are DUMMY values, as
+   in sections 6 and 7.
 """
 
 import asyncio
@@ -1225,6 +1236,194 @@ try:
         jb._call_anthropic = _real_call7
 finally:
     for _k, _v in _slot_env.items():
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
+
+# 8. Catch phrases + the apostrophe repair (Dec 30, 2026, brain
+# 2026-12-30.3) ------------------------------------------------
+# The Dec 30 diagnostic battery on brain .2 found the matcher
+# failing natural speech two ways: the tokenizer split
+# contractions on the apostrophe (don/t) while ASR returns the
+# joined form (dont) — the opposite of the tokenizer's own
+# docstring — and the strict scan's one-missing-word tolerance
+# only ever applied at a phrase's end. Steve's design for the
+# fix: the apostrophe is repaired for every phrase, and the
+# numbered slots become conversational catch phrases, verified
+# on their opening words; the primary and the PIN stay the
+# strict factors. All phrases below are DUMMY values injected
+# through the environment, as in sections 6 and 7.
+_DUMMY_CATCH = "alpha bravo charlie delta echo foxtrot"
+_DUMMY_CONTRACTION = "don't stop believin' now hold on"
+_DUMMY_SHORT_SLOT = "mike november oscar"
+_DUMMY_LONG = "alpha bravo charlie delta echo foxtrot golf"
+_catch_env = {_k: os.environ.get(_k) for _k in _SLOT_KEYS}
+try:
+    # (a) The apostrophe repair, under the primary's strict
+    # rules: a stored contraction and its ASR-joined form are
+    # the same tokens now.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE=_DUMMY_CONTRACTION)
+    check(
+        "catch: tokenizer joins a contraction into one token",
+        brain_mod._phrase_tokens("don't stop") == ["dont", "stop"],
+    )
+    check(
+        "catch: primary matches the ASR-joined form of a stored contraction",
+        brain_mod._phrase_matches("dont stop believin now hold on"),
+    )
+    check(
+        "catch: primary matches the stored contraction verbatim, punctuation and all",
+        brain_mod._phrase_matches("Don't stop believin' now, hold on!"),
+    )
+    check(
+        "catch: primary still forgives a dropped last word beside contractions",
+        brain_mod._phrase_matches("dont stop believin now hold"),
+    )
+
+    # (b) The catch rule: a slot phrase opens on its first
+    # four key tokens, in order, wherever they sit in the turn.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_CATCH)
+    check(
+        "catch: exact slot phrase matches",
+        brain_mod._phrase_matches(_DUMMY_CATCH),
+    )
+    check(
+        "catch: slot matches with the tail dropped entirely",
+        brain_mod._phrase_matches("alpha bravo charlie delta"),
+    )
+    check(
+        "catch: slot matches with a later word dropped",
+        brain_mod._phrase_matches("alpha bravo charlie delta foxtrot"),
+    )
+    check(
+        "catch: slot matches behind extra leading words",
+        brain_mod._phrase_matches(
+            "well you know alpha bravo charlie delta echo foxtrot"
+        ),
+    )
+    check(
+        "catch: slot matches with a completely different tail",
+        brain_mod._phrase_matches("alpha bravo charlie delta zanzibar moonlight"),
+    )
+    check(
+        "catch: slot matches with an extra word between opening words",
+        brain_mod._phrase_matches("alpha um bravo charlie delta"),
+    )
+    check(
+        "catch: slot fails when one of the first four is substituted",
+        not brain_mod._phrase_matches("alpha bravo charlie zulu echo foxtrot"),
+    )
+    check(
+        "catch: slot fails when one of the first four is missing",
+        not brain_mod._phrase_matches("alpha bravo delta echo foxtrot"),
+    )
+    check(
+        "catch: slot fails when the opening words are out of order",
+        not brain_mod._phrase_matches("bravo alpha charlie delta echo foxtrot"),
+    )
+    check(
+        "catch: slot fails on only three of the first four",
+        not brain_mod._phrase_matches("alpha bravo charlie"),
+    )
+
+    # A slot phrase with only three key tokens is verified on
+    # all three.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_3=_DUMMY_SHORT_SLOT)
+    check(
+        "catch: three-key-token slot matches on all three",
+        brain_mod._phrase_matches("mike november oscar"),
+    )
+    check(
+        "catch: three-key-token slot matches inside conversation",
+        brain_mod._phrase_matches("well mike november oscar today"),
+    )
+    check(
+        "catch: three-key-token slot fails when one is missing",
+        not brain_mod._phrase_matches("mike november"),
+    )
+    check(
+        "catch: three-key-token slot fails out of order",
+        not brain_mod._phrase_matches("mike oscar november"),
+    )
+
+    # The two fixes together: a contraction-bearing catch
+    # phrase heard in its joined ASR form.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_CONTRACTION)
+    check(
+        "catch: contraction slot matches its joined form, tail free",
+        brain_mod._phrase_matches("dont stop believin now whatever comes next"),
+    )
+    check(
+        "catch: contraction slot fails on three of its first four",
+        not brain_mod._phrase_matches("dont stop believin"),
+    )
+
+    # (c) Regression: the primary is NOT a catch. Its strict
+    # rules are exactly what sections 6 and 7 pinned.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE)
+    check(
+        "catch: primary still fails a mid-phrase dropped word",
+        not brain_mod._phrase_matches("alpha bravo charlie echo"),
+    )
+    check(
+        "catch: primary still forgives a garbled last word",
+        brain_mod._phrase_matches("Alpha, bravo charlie delta ecko"),
+    )
+    check(
+        "catch: primary still refuses a paragraph containing the phrase",
+        not brain_mod._phrase_matches(
+            "i was just thinking about alpha bravo charlie delta echo "
+            "the other day at the lake house"
+        ),
+    )
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE=_DUMMY_LONG)
+    check(
+        "catch: primary does not open on its first four words alone",
+        not brain_mod._phrase_matches("alpha bravo charlie delta"),
+    )
+    check(
+        "catch: the long primary still opens spoken in full",
+        brain_mod._phrase_matches(_DUMMY_LONG),
+    )
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_LONG)
+    check(
+        "catch: the same long phrase in a slot opens on its first four",
+        brain_mod._phrase_matches("alpha bravo charlie delta"),
+    )
+
+    # End to end: a slot-alone deployment arms the ladder, and
+    # the catch spoken conversationally through reply()
+    # verifies the call.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_CATCH)
+    _real_exec8 = google_tools.execute_tool
+    google_tools.execute_tool = _recording_execute6
+    _real_call8 = jb._call_anthropic
+    jb._call_anthropic = _plain_model6
+    try:
+        _s8 = _gate_session(_STEVE)
+        _r = json.loads(
+            jb._dispatch_tool(_s8, "list_upcoming_events", {})
+        )
+        check(
+            "catch: slot-alone dispatch requires verification",
+            _r.get("error") == "owner_verification_required",
+        )
+        asyncio.run(
+            jb.reply(
+                _s8,
+                "well alpha bravo charlie delta and the rest is conversation",
+            )
+        )
+        check(
+            "catch: conversational catch verifies the call end to end",
+            _s8.owner_verified is True,
+        )
+    finally:
+        google_tools.execute_tool = _real_exec8
+        jb._call_anthropic = _real_call8
+finally:
+    for _k, _v in _catch_env.items():
         if _v is None:
             os.environ.pop(_k, None)
         else:
