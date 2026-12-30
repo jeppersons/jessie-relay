@@ -45,6 +45,24 @@ No network, no real credentials. Proves:
    among the first four fails. The primary keeps the strict
    rules unchanged. All phrases here are DUMMY values, as
    in sections 6 and 7.
+9. The loosened catch, attempt accounting, and the code
+   read-back (brain 2026-12-30.4): a slot catch now needs
+   its first THREE key tokens in order plus at least FOUR
+   key tokens matched in order overall, so a homophone
+   swap at the fourth word and a turn cut off after the
+   opening pass, while a broken opening or only three
+   matched overall still fails (section 8's one check the
+   new rule deliberately reverses — a substitution at the
+   fourth key token — is adjusted there and re-pinned
+   here). Only a turn sharing a key token with an armed
+   phrase spends a ladder attempt; conversation while the
+   ladder is armed costs nothing and the challenge stays
+   open (section 6's wrong-phrase turns are adjusted to
+   share a token, so they stay judged attempts). And a
+   failed judged attempt's line is built in code with the
+   heard turn's normalized tokens read back, capped at
+   twenty tokens. All phrases here are DUMMY values, as
+   in sections 6, 7 and 8.
 """
 
 import asyncio
@@ -963,15 +981,24 @@ try:
 
     # Wrong phrases: read back and retried; the third failure offers
     # the keypad; the PIN then verifies without voice.
+    # ADJUSTED for brain 2026-12-30.4 (deliberate behavior
+    # change, not a regression): attempt accounting now spends
+    # a ladder attempt only on a turn that shares a key token
+    # with an armed phrase, so the three wrong turns below
+    # each carry one word of the dummy phrase to stay JUDGED
+    # attempts — a turn with no shared token is conversation
+    # now, and section 9 pins that. The read-back pin follows
+    # the .4 code-built line, which carries the heard turn's
+    # normalized tokens.
     _s2 = _gate_session(_STEVE)
     jb._dispatch_tool(_s2, "search_gmail", {"query": "x"})
-    _r1 = asyncio.run(jb.reply(_s2, "the weather is nice"))
+    _r1 = asyncio.run(jb.reply(_s2, "alpha weather is nice"))
     check(
         "challenge: failed attempt is read back",
-        'I heard "the weather is nice"' in _r1,
+        'I heard: "alpha weather is nice"' in _r1,
     )
-    asyncio.run(jb.reply(_s2, "purple monkey dishwasher"))
-    _r3 = asyncio.run(jb.reply(_s2, "open sesame please"))
+    asyncio.run(jb.reply(_s2, "purple bravo dishwasher"))
+    _r3 = asyncio.run(jb.reply(_s2, "charlie open sesame"))
     check(
         "challenge: third failure offers the keypad",
         "key it in instead" in _r3,
@@ -1283,6 +1310,14 @@ try:
 
     # (b) The catch rule: a slot phrase opens on its first
     # four key tokens, in order, wherever they sit in the turn.
+    # SUPERSEDED in part by brain 2026-12-30.4 (deliberate
+    # rule change): the catch now needs its first THREE key
+    # tokens in order plus at least FOUR matched overall, so
+    # a substitution at the FOURTH key token passes — the one
+    # check below that pinned the .3 outcome for that shape
+    # is adjusted to substitute inside the first three, and
+    # section 9 pins the new rule in full. Every other check
+    # in this section lands the same under both rules.
     _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_CATCH)
     check(
         "catch: exact slot phrase matches",
@@ -1311,8 +1346,8 @@ try:
         brain_mod._phrase_matches("alpha um bravo charlie delta"),
     )
     check(
-        "catch: slot fails when one of the first four is substituted",
-        not brain_mod._phrase_matches("alpha bravo charlie zulu echo foxtrot"),
+        "catch: slot fails when one of the first three is substituted",
+        not brain_mod._phrase_matches("alpha zulu charlie delta echo foxtrot"),
     )
     check(
         "catch: slot fails when one of the first four is missing",
@@ -1323,7 +1358,7 @@ try:
         not brain_mod._phrase_matches("bravo alpha charlie delta echo foxtrot"),
     )
     check(
-        "catch: slot fails on only three of the first four",
+        "catch: slot fails on only three key tokens matched overall",
         not brain_mod._phrase_matches("alpha bravo charlie"),
     )
 
@@ -1424,6 +1459,253 @@ try:
         jb._call_anthropic = _real_call8
 finally:
     for _k, _v in _catch_env.items():
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
+
+# 9. The loosened catch, attempt accounting, and the code
+# read-back (Dec 30, 2026, brain 2026-12-30.4) ----------------
+# Steve's direction after the .3 proof calls: loosen the
+# catch further so the secondary phrase works the way he
+# actually says it, stop spending ladder attempts on turns
+# that are not attempts, and put the read-back in the code's
+# own line so a caller hears what the line heard. All
+# phrases below are DUMMY values injected through the
+# environment, as in sections 6, 7 and 8.
+_DUMMY_CATCH9 = "able baker charlie know echo foxtrot golf hotel"
+_acct_env = {_k: os.environ.get(_k) for _k in _SLOT_KEYS}
+try:
+    # (a) The loosened catch: first three key tokens in
+    # order, plus at least four key tokens matched overall.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_CATCH9)
+    check(
+        "acct: catch passes a clean rendition",
+        brain_mod._phrase_matches(_DUMMY_CATCH9),
+    )
+    check(
+        "acct: catch passes a homophone swap at the fourth word (know -> no)",
+        brain_mod._phrase_matches(
+            "able baker charlie no echo foxtrot golf hotel"
+        ),
+    )
+    check(
+        "acct: catch passes a turn cut off right after the opening",
+        brain_mod._phrase_matches("able baker charlie know"),
+    )
+    check(
+        "acct: catch passes with extra words interleaved",
+        brain_mod._phrase_matches(
+            "well able um baker charlie know uh echo foxtrot "
+            "golf hotel there"
+        ),
+    )
+    check(
+        "acct: catch fails when one of the first three is substituted",
+        not brain_mod._phrase_matches(
+            "able baker zulu know echo foxtrot golf hotel"
+        ),
+    )
+    check(
+        "acct: catch fails when one of the first three is missing",
+        not brain_mod._phrase_matches(
+            "able baker know echo foxtrot golf hotel"
+        ),
+    )
+    check(
+        "acct: catch fails on only three key tokens matched overall",
+        not brain_mod._phrase_matches("able baker charlie zanzibar moonlight"),
+    )
+    check(
+        "acct: catch fails on a completely different opening",
+        not brain_mod._phrase_matches("zulu yankee xray whiskey victor"),
+    )
+
+    # (b) The primary is unchanged: section 8's strict
+    # regressions land identically under .4.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE=_DUMMY_LONG)
+    check(
+        "acct: primary still fails a mid-phrase dropped word",
+        not brain_mod._phrase_matches("alpha bravo charlie delta foxtrot golf"),
+    )
+    check(
+        "acct: primary does not open on its opening words alone",
+        not brain_mod._phrase_matches("alpha bravo charlie delta"),
+    )
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_LONG)
+    check(
+        "acct: the same long phrase in a slot opens under the catch",
+        brain_mod._phrase_matches("alpha bravo charlie delta"),
+    )
+
+    # (c) What counts as an attempt at all: a shared key
+    # token with any armed phrase.
+    _set_phrase_slots(
+        OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE,
+        OWNER_CHALLENGE_PHRASE_2=_DUMMY_CATCH9,
+    )
+    check(
+        "acct: a turn sharing no key token is not an attempt",
+        not brain_mod._phrase_attempt_made("the weather is nice today"),
+    )
+    check(
+        "acct: an empty turn is not an attempt",
+        not brain_mod._phrase_attempt_made(""),
+    )
+    check(
+        "acct: one-letter words alone are not an attempt",
+        not brain_mod._phrase_attempt_made("a i"),
+    )
+    check(
+        "acct: a turn sharing a primary key token is an attempt",
+        brain_mod._phrase_attempt_made("say alpha again"),
+    )
+    check(
+        "acct: a turn sharing a slot-only key token is an attempt",
+        brain_mod._phrase_attempt_made("you know nothing"),
+    )
+
+    # (d) The ladder, end to end: conversation costs
+    # nothing, judged failures step it, and the read-back
+    # rides the code's own lines.
+    _set_phrase_slots(
+        OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE,
+        OWNER_PIN_HASH=brain_mod.hash_owner_pin(_DUMMY_PIN),
+    )
+    _real_exec9 = google_tools.execute_tool
+    google_tools.execute_tool = _recording_execute6
+    _real_call9 = jb._call_anthropic
+    jb._call_anthropic = _plain_model6
+    try:
+        _s9 = _gate_session(_STEVE)
+        jb._dispatch_tool(_s9, "list_upcoming_events", {})
+        check(
+            "acct: dispatch armed the ladder at zero attempts",
+            isinstance(_s9.owner_challenge, dict)
+            and _s9.owner_challenge.get("attempts") == 0,
+        )
+        _rc9 = asyncio.run(jb.reply(_s9, "the weather is nice today"))
+        check(
+            "acct: conversation gets the model, not a failure line",
+            "Here is what I found." in _rc9 and "didn't match" not in _rc9,
+        )
+        check(
+            "acct: conversation leaves the attempt count untouched",
+            _s9.owner_challenge.get("attempts") == 0,
+        )
+        check(
+            "acct: an empty turn is not consumed by the ladder",
+            jb._challenge_pre_reply(_s9, "") is None
+            and _s9.owner_challenge.get("attempts") == 0,
+        )
+        _o9 = jb._challenge_pre_reply(_s9, "the alpha report please")
+        check(
+            "acct: a shared-token failure is judged, with read-back",
+            isinstance(_o9, dict)
+            and 'I heard: "the alpha report please"' in _o9.get("reply", ""),
+        )
+        check(
+            "acct: the judged failure steps the ladder to one",
+            _s9.owner_challenge.get("attempts") == 1,
+        )
+        asyncio.run(jb.reply(_s9, "go ahead please"))
+        check(
+            "acct: conversation mid-ladder still costs nothing",
+            _s9.owner_challenge.get("attempts") == 1,
+        )
+        _o9 = jb._challenge_pre_reply(_s9, "bravo zulu whiskey")
+        check(
+            "acct: second judged failure steps the ladder, read back",
+            _s9.owner_challenge.get("attempts") == 2
+            and 'I heard: "bravo zulu whiskey"' in _o9.get("reply", ""),
+        )
+        # The accepted edge, pinned deliberately: a
+        # conversational turn that shares a key token DOES
+        # count as an attempt — and its read-back is what
+        # makes that visible to the caller.
+        _o9 = jb._challenge_pre_reply(_s9, "delta is my favorite airline")
+        check(
+            "acct: a shared-token conversation turn counts (accepted edge)",
+            _s9.owner_challenge.get("stage") == "pin",
+        )
+        check(
+            "acct: third failure offers the keypad, read-back riding along",
+            "key it in instead" in _o9.get("reply", "")
+            and 'I heard: "delta is my favorite airline"'
+            in _o9.get("reply", ""),
+        )
+        for _d in _DUMMY_PIN:
+            asyncio.run(jb.reply(_s9, f"(pressed {_d})"))
+        check(
+            "acct: the keypad PIN still verifies after the falls-to-PIN ladder",
+            _s9.owner_verified is True,
+        )
+
+        # Success carries no failure line at all.
+        _s9b = _gate_session(_STEVE)
+        jb._dispatch_tool(_s9b, "list_upcoming_events", {})
+        _o9 = jb._challenge_pre_reply(_s9b, _DUMMY_PHRASE)
+        check(
+            "acct: a matching phrase proceeds with no read-back line",
+            isinstance(_o9, dict)
+            and "proceed_text" in _o9
+            and "reply" not in _o9
+            and _s9b.owner_verified is True,
+        )
+
+        # The read-back is the NORMALIZED tokens: case and
+        # punctuation the recognizer added are stripped.
+        _s9c = _gate_session(_STEVE)
+        jb._dispatch_tool(_s9c, "list_upcoming_events", {})
+        _o9 = jb._challenge_pre_reply(_s9c, "The ALPHA report, please!")
+        check(
+            "acct: read-back carries the normalized tokens",
+            'I heard: "the alpha report please"' in _o9.get("reply", ""),
+        )
+
+        # The read-back is capped at twenty tokens, however
+        # long the judged turn's token stream runs.
+        _s9d = _gate_session(_STEVE)
+        jb._dispatch_tool(_s9d, "list_upcoming_events", {})
+        _o9 = jb._challenge_pre_reply(
+            _s9d,
+            "alpha a-b c-d e-f g-h i-j k-l m-n o-p q-r s-t u-v",
+        )
+        _rb9 = _o9.get("reply", "").split('I heard: "', 1)[-1].split('".', 1)[0]
+        check(
+            "acct: read-back is capped at twenty tokens",
+            len(_rb9.split()) == 20
+            and "u" not in _rb9.split()
+            and "v" not in _rb9.split(),
+        )
+    finally:
+        google_tools.execute_tool = _real_exec9
+        jb._call_anthropic = _real_call9
+
+    # (e) With no PIN configured, the final judged failure
+    # still reads back, ahead of the locked line.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE)
+    _real_exec9b = google_tools.execute_tool
+    google_tools.execute_tool = _recording_execute6
+    _real_call9b = jb._call_anthropic
+    jb._call_anthropic = _plain_model6
+    try:
+        _s9e = _gate_session(_STEVE)
+        jb._dispatch_tool(_s9e, "list_upcoming_events", {})
+        jb._challenge_pre_reply(_s9e, "alpha one")
+        jb._challenge_pre_reply(_s9e, "bravo two")
+        _o9 = jb._challenge_pre_reply(_s9e, "charlie three")
+        check(
+            "acct: exhausted phrase stage fails closed, read-back first",
+            (_s9e.owner_challenge or {}).get("failed") is True
+            and 'I heard: "charlie three"' in _o9.get("reply", "")
+            and "The verification didn't pass" in _o9.get("reply", ""),
+        )
+    finally:
+        google_tools.execute_tool = _real_exec9b
+        jb._call_anthropic = _real_call9b
+finally:
+    for _k, _v in _acct_env.items():
         if _v is None:
             os.environ.pop(_k, None)
         else:

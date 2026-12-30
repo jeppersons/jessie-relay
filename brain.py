@@ -140,7 +140,12 @@ def _caller_is_owner(session):
 # brain 2026-12-30.3 the numbered slots are conversational
 # catch phrases, verified on their opening words (Steve's
 # design: a catch is something you can say out loud with
-# someone listening, not a recitation). The PIN is held
+# someone listening, not a recitation), and brain
+# 2026-12-30.4 loosens the catch further (opening three
+# key tokens in order, plus four matched overall), counts
+# as an attempt only a turn that actually tries a phrase,
+# and reads every failed judged attempt back from code.
+# The PIN is held
 # only as a salted hash in OWNER_PIN_HASH. No value
 # — nor any hint of one — appears in this file, the prompt
 # files, or any test; this repo is public. When NO phrase
@@ -157,7 +162,11 @@ def _caller_is_owner(session):
 # she takes a message like any other call, and an
 # owner_gate_failed record lands in the message store, where
 # the closure watch reads it — so a lockout is never silent,
-# and the NEXT call can always verify again.
+# and the NEXT call can always verify again. Since brain
+# 2026-12-30.4 only a turn that actually tries a phrase —
+# one sharing a key token with an armed phrase — spends an
+# attempt at all (see _phrase_attempt_made); conversation
+# while the ladder is armed costs nothing.
 OWNER_CHALLENGE_MAX_PHRASE_ATTEMPTS = 3
 OWNER_CHALLENGE_MAX_PIN_ATTEMPTS = 2
 _PHRASE_ATTEMPT_MAX_WORDS = 14
@@ -176,8 +185,10 @@ def _owner_phrase():
 # each a server secret like the primary. Since brain
 # 2026-12-30.3 the slots are CATCH phrases, verified on
 # their opening words rather than under the primary's
-# strict rules (Steve's design — see _phrase_matches_catch):
-# the primary phrase and the keypad PIN are the strict
+# strict rules (Steve's design — see _phrase_matches_catch);
+# brain 2026-12-30.4 loosens the catch to its first three
+# key tokens in order plus four key tokens matched overall.
+# The primary phrase and the keypad PIN are the strict
 # factors, and the slots are for the moments when a full
 # recitation isn't practical. An unset slot simply never
 # matches; extending the list is the only code change a
@@ -253,6 +264,34 @@ def _phrase_matches(heard_text):
     )
 
 
+def _phrase_attempt_made(heard_text):
+    """True when a heard turn actually TRIES one of the
+    armed phrases (brain 2026-12-30.4): it shares at least
+    one key token (length >= 2, the matchers' definition)
+    with the primary or with a set numbered slot. Attempt
+    accounting hangs on this. The Dec 30 battery found the
+    .1–.3 ladder spent a phrase attempt on ANY short turn
+    while a challenge was open — a plain conversational
+    reply, even an empty turn — so ordinary talk burned the
+    ladder before the real answers arrived. A turn sharing
+    no key token with any armed phrase is not an attempt:
+    the ladder does not step, no failure line is spoken,
+    and the challenge stays open. The accepted edge, by
+    design: a conversational turn that happens to share a
+    key token (a word like "you" in a phrase) DOES count
+    as an attempt — and the read-back on its failure line
+    is what makes that visible to the caller."""
+    heard = set(_phrase_tokens(heard_text))
+    if not heard:
+        return False
+    for phrase in _owner_phrases():
+        expected = _phrase_tokens(phrase)
+        key = [tok for tok in expected if len(tok) >= 2] or expected
+        if any(tok in heard for tok in key):
+            return True
+    return False
+
+
 def _phrase_matches_one(heard, expected):
     """One phrase against what was heard — the PRIMARY's
     rules, unchanged since brain 2026-12-30.1. Exact after
@@ -283,29 +322,54 @@ def _phrase_matches_one(heard, expected):
 
 def _phrase_matches_catch(heard, expected):
     """One numbered-slot catch phrase against what was
-    heard (brain 2026-12-30.3, Steve's design). The slots
-    are conversational catch phrases — the kind of thing a
+    heard (brain 2026-12-30.3, loosened further in
+    2026-12-30.4, Steve's design). The slots are
+    conversational catch phrases — the kind of thing a
     person says naturally, with someone possibly listening —
-    not recitations, so they are verified on their OPENING
-    WORDS: the phrase's first four key tokens (length >= 2;
-    all of them when the phrase has fewer than four) must
-    appear in order among the heard tokens. Extra heard
-    words before, between or after those tokens do not
-    hurt; a missing or substituted token among the first
-    four fails. The strict factors are the primary phrase
-    and the keypad PIN; a catch phrase sits behind the same
-    number gate and attempt ladder as everything else."""
+    not recitations, so they are verified loosely, on two
+    conditions, both about the phrase's key tokens
+    (length >= 2):
+
+    (a) THE OPENING: the first three key tokens (all of
+    them, when the phrase has fewer than three) appear in
+    order among the heard tokens. A missing or substituted
+    token among those three fails — the opening is what
+    makes it this catch and not another sentence.
+    (b) THE BODY: at least four of the phrase's key tokens
+    (all of them, when it has fewer than four) are matched
+    in order overall. Past the opening, a token the
+    recognizer garbled or swapped — a homophone like
+    know/no at the fourth word is the case that drove
+    this — is stepped over, not fatal, and a turn cut off
+    after the opening words still carries enough of the
+    phrase to pass.
+
+    Extra heard words before, between or after the matched
+    tokens never hurt. The strict factors are the primary
+    phrase and the keypad PIN; a catch phrase sits behind
+    the same number gate and attempt ladder as everything
+    else."""
     if not expected:
         return False
     key = [tok for tok in expected if len(tok) >= 2] or expected
     pos = 0
-    for tok in key[:4]:
+    for tok in key[:3]:
         while pos < len(heard) and heard[pos] != tok:
             pos += 1
         if pos >= len(heard):
             return False
         pos += 1
-    return True
+    need = min(4, len(key))
+    matched = 0
+    pos = 0
+    for tok in key:
+        scan = pos
+        while scan < len(heard) and heard[scan] != tok:
+            scan += 1
+        if scan < len(heard):
+            matched += 1
+            pos = scan + 1
+    return matched >= need
 
 
 def hash_owner_pin(pin, salt=None):
@@ -1072,6 +1136,19 @@ class JessieBrain:
                     "proceed_text": self._challenge_success(session, "phrase")
                 }
             if len(caller_text.split()) <= _PHRASE_ATTEMPT_MAX_WORDS:
+                if (
+                    ch.get("stage") == "phrase"
+                    and not _phrase_attempt_made(caller_text)
+                ):
+                    # Ordinary conversation landing while
+                    # the ladder is armed (brain
+                    # 2026-12-30.4): the turn shares no key
+                    # token with any armed phrase, so it is
+                    # not an attempt — no ladder step is
+                    # spent, no failure line is spoken, and
+                    # the challenge stays open for a later
+                    # turn. The turn is the model's.
+                    return None
                 line = self._challenge_failure_line(
                     session, ch, heard=caller_text
                 )
@@ -1128,16 +1205,30 @@ class JessieBrain:
         return {"reply": line, "history_text": "(keypad entry)"}
 
     def _challenge_failure_line(self, session, ch, heard=None):
-        """Advance the ladder after one failed attempt and
-        return the line to speak. Phrase stage: the attempt is
-        READ BACK — it is the caller's own words, harmless to
-        repeat, and hearing what the line heard is what makes
-        a retry fair — and another try is invited; at the
-        stage limit the keypad is offered when a PIN is
-        configured, and otherwise the ladder fails. Pin stage:
+        """Advance the ladder after one failed JUDGED attempt
+        and return the line to speak. Phrase stage: the
+        attempt is READ BACK from code (brain 2026-12-30.4) —
+        the line carries what was heard, as the normalized
+        tokens the matcher itself saw, capped at twenty
+        tokens so it stays speakable: it is the caller's own
+        words, harmless to repeat, and hearing what the line
+        heard is what makes a retry fair — and another try is
+        invited; at the stage limit the keypad is offered
+        when a PIN is configured (the read-back rides that
+        line too), and otherwise the ladder fails with the
+        read-back ahead of the locked line. Pin stage:
         a failed entry (or a failed spoken attempt while
         keying) spends the stage's smaller budget, then the
         ladder fails."""
+        readback = None
+        if heard:
+            heard_tokens = _phrase_tokens(heard)[:20]
+            if heard_tokens:
+                readback = (
+                    'That didn\'t match — I heard: "'
+                    + " ".join(heard_tokens)
+                    + '".'
+                )
         ch["attempts"] = ch.get("attempts", 0) + 1
         if ch.get("stage") == "phrase":
             if ch["attempts"] >= OWNER_CHALLENGE_MAX_PHRASE_ATTEMPTS:
@@ -1146,17 +1237,28 @@ class JessieBrain:
                     ch["attempts"] = 0
                     ch["pin_offered"] = True
                     ch["pin_digits"] = ""
+                    if readback:
+                        return (
+                            readback
+                            + " That's three tries with voice — "
+                            "key it in instead: enter your PIN "
+                            "on the keypad, four to six digits, "
+                            "and I'll check it here."
+                        )
                     return (
                         "Voice isn't getting it — that's three "
                         "tries. You can key it in instead: enter "
                         "your PIN on the keypad, four to six "
                         "digits, and I'll check it here."
                     )
-                return self._challenge_fail(session, ch)
-            if heard:
+                line = self._challenge_fail(session, ch)
+                if readback:
+                    return readback + " " + line
+                return line
+            if readback:
                 return (
-                    f'I heard "{heard}" — that\'s not the '
-                    "phrase. Try again, or I can take a message "
+                    readback
+                    + " Try again, or I can take a message "
                     "instead."
                 )
             return (

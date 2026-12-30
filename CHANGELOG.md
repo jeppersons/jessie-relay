@@ -12,6 +12,67 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-30.4 — the catch loosened further, attempt accounting, and the code read-back
+**December 30, 2026**
+
+- The problem set: brain 2026-12-30.3 was deployed and
+  proof-called the same day, and the catch still did not
+  open for the phrase spoken Steve's way, while the ladder
+  kept spending its three phrase attempts on turns that
+  were never attempts at all — the Dec 30 battery had
+  already shown that any short turn while a challenge is
+  open, a plain conversational reply or even an empty
+  one, consumed an attempt, so the ladder could be spent
+  before the real answers arrived. And no live call ever
+  produced a read-back the caller could act on, so what
+  the recognizer made of a spoken phrase stayed invisible.
+- Steve's direction: the catch is a throwaway line for
+  the moments when someone might be listening — loosen it
+  further, until the secondary phrase works the way he
+  says it. The quick primary stays the everyday door, and
+  the primary and the PIN stay the strict factors.
+- The change (brain.py, the owner-challenge path only):
+  (1) The catch loosens again: a numbered-slot phrase now
+  matches when its first THREE key tokens appear in order
+  among the heard tokens AND at least four of its key
+  tokens are matched in order overall (all of them, for a
+  phrase with fewer). A homophone swap at the fourth word
+  (know heard as no) and a turn cut off after the opening
+  words now pass; a broken opening, or only three key
+  tokens matched overall, still fails. (2) Attempt
+  accounting: a turn spends a phrase attempt only when it
+  shares at least one key token with an armed phrase.
+  A turn sharing none is ordinary conversation — no
+  ladder step, no failure line, and the challenge stays
+  open for a later turn. The accepted edge, stated
+  plainly: a conversational turn that happens to share a
+  key token (a word like "you") does count as an attempt,
+  and the read-back is what makes that visible. The
+  keypad stage is untouched — digits are unambiguous.
+  (3) The read-back moves into the code's own line: when
+  a judged phrase attempt fails, the line the code
+  returns carries what was heard — the heard turn's
+  normalized tokens, capped at twenty so it stays
+  speakable — on the retry line, on the keypad-offer
+  line, and ahead of the locked line when no PIN is
+  configured. A caller now hears what the line heard,
+  from the code, not from the model's manners. The
+  primary phrase keeps the strict matcher exactly as it
+  was; the lockout ladder's shape (three judged phrase
+  attempts, then the keypad, then fail-closed with an
+  owner_gate_failed record), the PIN path, the link
+  gates and the wallet caps are unchanged, and so are
+  the values: every phrase lives only as a Fly secret —
+  no phrase appears in this repository.
+- Version stamp: TWIN_BRAIN.md is now 2026-12-30.4; its
+  text describes the mechanism (the loosened catch, the
+  attempt accounting, the code read-back) without
+  carrying any value. Deploy note: this build adds no
+  required step — the phrases and PIN already set keep
+  their values and are simply judged under the new rules.
+
+---
+
 ## Brain 2026-12-30.3 — catch phrases in the numbered slots, and the apostrophe repair
 **December 30, 2026**
 
