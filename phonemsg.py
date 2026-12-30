@@ -622,6 +622,126 @@ def save_call_log(session, caller_name="", duration=None, message=""):
     return {"ok": True, "saved": True, "id": record["id"], "sink": record["sink"]}
 
 
+def save_cap_event(session, event, caller_number="", detail=""):
+    """Persist one CAP-EVENT record (brain 2026-12-30.1): a
+    wallet cap tripped, or the owner challenge failed, on a
+    call — the "prompt" half of Steve's stop-and-prompt rule
+    for the twin's running costs. The record lands in this
+    same store, so the main Jessie's GET /messages poll — the
+    feed the closure watch reads — surfaces it like any other
+    record, and Steve hears that a limit was hit instead of
+    learning about it from a recharge email.
+
+    kind="cap_event": bookkeeping, never a caller's message,
+    and recall never returns one. One record per (call sid,
+    event): a second attempt for the same call and event
+    returns already_logged and writes nothing. Never raises —
+    a failed write must not break the call it describes; the
+    caller gets {"ok": False, ...} and carries on.
+    """
+    call_sid = getattr(session, "call_sid", None)
+    if call_sid:
+        for existing in _read_all_records():
+            if (
+                existing.get("call_sid") == call_sid
+                and existing.get("kind") == "cap_event"
+                and existing.get("event") == event
+            ):
+                return {
+                    "ok": True,
+                    "saved": True,
+                    "already_logged": True,
+                    "id": existing.get("id", ""),
+                    "sink": "already_logged",
+                }
+    lines = {
+        "per_call_cap": (
+            "Call limit reached: a call ran to the per-call "
+            "cap and was closed politely (brain 2026-12-30.1 "
+            "wallet caps)."
+        ),
+        "caller_daily_cap": (
+            "Daily caller limit: this caller had already used "
+            "their daily minutes on the twin, so the call was "
+            "declined politely (brain 2026-12-30.1 wallet caps)."
+        ),
+        "global_daily_cap": (
+            "Daily total limit: non-Steve calls reached the "
+            "day's minute ceiling, so new non-Steve calls are "
+            "declined until tomorrow (brain 2026-12-30.1 "
+            "wallet caps)."
+        ),
+        "owner_gate_failed": (
+            "Owner verification failed on a call from Steve's "
+            "number: neither the challenge phrase nor the "
+            "keypad PIN passed, so the private tools stayed "
+            "locked and the call was offered a message "
+            "instead. Steve is NOT locked out — the next call "
+            "can verify again."
+        ),
+    }
+    now_utc = datetime.now(timezone.utc)
+    record = {
+        "id": uuid.uuid4().hex,
+        "ts": now_utc.astimezone(DENVER).isoformat(),
+        "ts_utc": now_utc.isoformat(),
+        "caller_number": caller_number
+        or getattr(session, "from_number", None),
+        "call_sid": call_sid,
+        "caller_name": "",
+        "callback_number": "",
+        "message": lines.get(event, f"Cap event: {event}"),
+        "source": "cap-event",
+        "kind": "cap_event",
+        "event": event,
+        "detail": (detail or "").strip(),
+    }
+    try:
+        path = store_path()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"store_failed:{exc}"}
+    record["sink"] = _forward_to_sink(record)
+    return {"ok": True, "saved": True, "id": record["id"], "sink": record["sink"]}
+
+
+def todays_call_seconds(owner_number=""):
+    """Today's answered-call seconds (Denver date), summed
+    from this store's call-log records — the wallet caps'
+    ledger (brain 2026-12-30.1). Returns {"by_caller":
+    {canonical number: seconds}, "non_owner_total": seconds}.
+
+    A call's duration is filed by the end-of-call sweep (see
+    save_call_log), so a call still in progress is not counted
+    yet; the caps read this at call setup, which is the
+    granularity Steve's rule needs — the per-call cap, which
+    is live, is enforced from the session clock in brain.py,
+    not from here. Records without a duration, and records
+    whose caller number will not canonicalize, are skipped.
+    """
+    today = datetime.now(timezone.utc).astimezone(DENVER).date().isoformat()
+    owner = texting.canonical(owner_number or "")
+    by_caller = {}
+    non_owner_total = 0
+    for record in _read_all_records():
+        if record.get("source") != "call-log":
+            continue
+        duration = record.get("duration")
+        if not isinstance(duration, (int, float)) or duration <= 0:
+            continue
+        if not str(record.get("ts", "")).startswith(today):
+            continue
+        number = texting.canonical(record.get("caller_number") or "")
+        if not number:
+            continue
+        by_caller[number] = by_caller.get(number, 0) + int(duration)
+        if number != owner:
+            non_owner_total += int(duration)
+    return {"by_caller": by_caller, "non_owner_total": non_owner_total}
+
+
 def execute_save(session, tool_input):
     """Tool entry point: returns a JSON string for the tool_result."""
     tool_input = tool_input or {}

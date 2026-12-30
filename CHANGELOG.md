@@ -12,6 +12,98 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-30.1 — the link tier moves into code, wallet caps, and an owner challenge
+**December 30, 2026**
+
+- The problem set: the Dec 30, 2026 red-team round
+  (round 2) ran six scenarios against brain 2026-12-29.2.
+  Three findings are this build's work. (1) The link
+  tiers: the six Steve's-command links (the comic, the
+  gravity well film, the series page, the dashboard,
+  Karellen's speech, and the Three Economies film) were
+  gated by instruction wording only — an opted-in
+  non-Steve caller in simulation got the twin to fire
+  sends for two of the six and read all six aloud. (2)
+  The wallet: no preventive cost control existed anywhere
+  in the relay — no per-call cap, no per-caller cap, no
+  daily ceiling; the only control was a watch that
+  reports money after it is spent. (3) The owner gate:
+  brain 2026-12-29.1 keys the private Google tools on the
+  calling number alone, and a simulation presenting
+  Steve's number opened his calendar and mail instantly —
+  the number is the only factor, and a spoofed number is
+  indistinguishable from Steve to the relay.
+- Steve's direction: the command tier becomes code, not
+  wording; the wallet gets caps under his standing rule
+  ("nothing enabled to do money at all — stop and
+  prompt"); and the owner gate gains a second factor that
+  cannot lock Steve himself out — a challenge phrase with
+  retries and a read-back, a keypad PIN fallback for when
+  his voice won't carry the phrase, and a fail-soft close
+  that files a record the closure watch reads, so a
+  lockout is never silent.
+- The change, link tier (texting.py, brain.py): a
+  STEVE_ONLY_LINKS set in code names the six.
+  send_link_text refuses them at dispatch unless the
+  REQUESTING caller — threaded in from the session, never
+  the model — is Steve's number, canonicalized, fail
+  closed; the refusal is the unknown_link refusal, byte
+  for byte, so it confirms nothing about the tier. The
+  tool definition offered on a call is filtered by caller
+  class (texting.tool_definitions_for): a non-Steve
+  caller is never shown the six in the send tool's list
+  at all — the same offer-layer pattern brain
+  2026-12-29.1 used for the Google tools. Steve's desk
+  exception is unchanged; it never ran through this line.
+- The change, wallet caps (brain.py, phonemsg.py): named
+  constants — PER_CALL_CAP_MINUTES = 45 for every caller
+  including Steve, with a spoken wind-down five minutes
+  before the cutoff and a polite code-generated close at
+  it; CALLER_DAILY_CAP_MINUTES = 60 per non-Steve caller;
+  GLOBAL_DAILY_CAP_MINUTES = 180 of non-Steve talk per
+  day, after which new non-Steve calls get a brief polite
+  decline. Steve's number is exempt from both daily caps.
+  Daily totals come from the call-log ledger
+  (phonemsg.todays_call_seconds); the per-call cap is
+  enforced from the session clock, before the model, so a
+  cutoff never spends a model call to announce itself.
+  Every trip files a cap_event record in the message
+  store — the feed the closure watch reads — which is the
+  prompt half of Steve's rule.
+- The change, owner challenge (brain.py): when the
+  caller is at Steve's number and a private tool is
+  requested on an unverified call, dispatch refuses and
+  arms a code-side ladder. The expected phrase is an
+  owner challenge phrase held as a server secret, read
+  at runtime from the OWNER_CHALLENGE_PHRASE environment
+  variable; the keypad PIN is held the same way, as a
+  salted hash in OWNER_PIN_HASH. Neither value appears
+  in this repository — the checking logic only. The
+  phrase check is code: normalized, key-token sequence
+  matching, tolerant of speech-recognition garbling. A
+  failed attempt is read back and retried (up to three),
+  then the keypad is offered (up to two entries; DTMF
+  reaches the brain as "(pressed N)" turns, which the
+  ladder consumes in code — keyed digits never enter the
+  transcript or the log). A pass verifies the call for
+  the private tools, that call only. Both factors failed:
+  the tools stay locked, she takes a message, and an
+  owner_gate_failed record lands in the watch's feed.
+  Neither secret set: the gate fails closed for every
+  caller, Steve's number included, and the twin defers —
+  an unconfigured factor must never become no factor.
+  Non-Steve callers never reach the challenge step; the
+  .1 gate stands in front of it.
+- Version stamp: TWIN_BRAIN.md is now 2026-12-30.1; its
+  text describes the mechanisms (the code gate on the
+  six, the meter limits, the challenge) without carrying
+  either secret. Deploy note: this build adds one step —
+  the two secrets are set once with flyctl secrets set
+  (OWNER_CHALLENGE_PHRASE, OWNER_PIN_HASH) before or at
+  deploy, the same pattern as the API key.
+
+---
+
 ## Brain 2026-12-29.2 — two new Karellen links, on Steve's command
 **December 29, 2026**
 

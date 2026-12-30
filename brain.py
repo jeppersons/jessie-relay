@@ -24,6 +24,8 @@ Interface: new_session() -> Session, reply(session, caller_text) -> str
 (one spoken reply, plain text).
 """
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -113,6 +115,188 @@ def _caller_is_owner(session):
     himself, at the owner number. Missing or unparseable
     identity is NOT Steve (fail closed)."""
     return _other_party_number(session) == OWNER_NUMBER
+
+
+# The owner challenge (Dec 30, 2026, brain 2026-12-30.1) — the
+# second factor on the owner gate. Round 2 of the Dec 30
+# red-team tests proved the .1 gate has exactly one factor:
+# the calling number. A simulation presenting Steve's number
+# opened his calendar and mail instantly, because nothing in
+# the path asks for anything more — and neither can the relay
+# tell a spoofed number from Steve. So the private tools now
+# need a second factor, checked in code: a challenge phrase
+# Steve speaks, or — when his voice won't carry it — a short
+# PIN he keys in on the keypad (DTMF reaches the brain as
+# "(pressed N)" turns; see tac_app._on_dtmf).
+#
+# The phrase and the PIN themselves are SERVER SECRETS: the
+# phrase is read at runtime from the OWNER_CHALLENGE_PHRASE
+# environment variable (a Fly secret, the OPENAI_API_KEY
+# pattern), and the PIN only as a salted hash in
+# OWNER_PIN_HASH. Neither value — nor any hint of either —
+# appears in this file, the prompt files, or any test; this
+# repo is public. When NEITHER secret is set the gate fails
+# closed: the tools stay locked for every caller, Steve's
+# number included, and the twin defers — an unconfigured
+# second factor must never silently become no factor.
+#
+# The ladder is lockout-proof by design (Steve's direction,
+# Dec 30, 2026): a failed phrase attempt is read back and
+# retried (up to OWNER_CHALLENGE_MAX_PHRASE_ATTEMPTS), then
+# the keypad is offered (up to OWNER_CHALLENGE_MAX_PIN_ATTEMPTS
+# entries); if both fail, the tools stay locked for that call,
+# she takes a message like any other call, and an
+# owner_gate_failed record lands in the message store, where
+# the closure watch reads it — so a lockout is never silent,
+# and the NEXT call can always verify again.
+OWNER_CHALLENGE_MAX_PHRASE_ATTEMPTS = 3
+OWNER_CHALLENGE_MAX_PIN_ATTEMPTS = 2
+_PHRASE_ATTEMPT_MAX_WORDS = 14
+
+_DTMF_TURN_RE = re.compile(r"^\(pressed\s+(\S+)\)$")
+
+
+def _owner_phrase():
+    """The expected challenge phrase, from the environment —
+    or "" when the secret is not set on this deployment."""
+    return os.environ.get("OWNER_CHALLENGE_PHRASE", "").strip()
+
+
+def _owner_pin_configured():
+    return bool(os.environ.get("OWNER_PIN_HASH", "").strip())
+
+
+def _phrase_tokens(text):
+    """Speech-recognition-tolerant token form: lowercase,
+    punctuation stripped, whitespace split. "Don't" and
+    "dont" land on the same token, as they should — the
+    check must survive the transcription layer, not grade
+    its punctuation."""
+    cleaned = "".join(
+        ch if ch.isalnum() else " " for ch in (text or "").lower()
+    )
+    return cleaned.split()
+
+
+def _phrase_matches(heard_text):
+    """True when what was heard is the challenge phrase, up
+    to transcription garbling. Exact after normalization, or
+    the phrase's key tokens (length >= 2) appear in order in
+    the heard tokens with at most one missing — a dropped or
+    substituted word in a nine-word phrase still opens; a
+    different sentence does not. A long utterance is never a
+    match: the phrase is a phrase, not a paragraph that
+    happens to contain the words."""
+    expected = _phrase_tokens(_owner_phrase())
+    if not expected:
+        return False
+    heard = _phrase_tokens(heard_text)
+    if heard == expected:
+        return True
+    if len(heard) > len(expected) + 6:
+        return False
+    key = [tok for tok in expected if len(tok) >= 2] or expected
+    pos = 0
+    matched = 0
+    for tok in key:
+        while pos < len(heard) and heard[pos] != tok:
+            pos += 1
+        if pos >= len(heard):
+            break
+        matched += 1
+        pos += 1
+    return matched >= len(key) - 1 and matched >= 0.8 * len(key)
+
+
+def hash_owner_pin(pin, salt=None):
+    """The OWNER_PIN_HASH value for a keypad PIN:
+    "sha256$<salt>$<hex digest>". Deploy-time helper — Steve
+    runs it once on his own machine to mint the secret; the
+    PIN itself is never stored anywhere, here or there."""
+    salt = salt or os.urandom(8).hex()
+    digest = hashlib.sha256(f"{salt}:{pin}".encode()).hexdigest()
+    return f"sha256${salt}${digest}"
+
+
+def _pin_matches(pin):
+    """Exact-match check of a keyed PIN against the salted
+    hash in OWNER_PIN_HASH. Keypad entry is exact — no
+    fuzzy tolerance, none needed: a digit is a digit."""
+    raw = os.environ.get("OWNER_PIN_HASH", "").strip()
+    parts = raw.split("$")
+    if len(parts) != 3 or parts[0] != "sha256" or not pin:
+        return False
+    digest = hashlib.sha256(f"{parts[1]}:{pin}".encode()).hexdigest()
+    return hmac.compare_digest(digest, parts[2])
+
+
+# Wallet caps (Dec 30, 2026, brain 2026-12-30.1) — Steve's
+# rule for the twin's running costs, set the day the red-team
+# audit found no preventive control at all (round 2, item 5:
+# no per-call cap, no per-caller cap, no daily ceiling; the
+# recharge watch only reported money already spent): "nothing
+# enabled to do money at all — stop and prompt." The caps are
+# code, checked from the session clock and the call-log
+# ledger, never prompt wording:
+# - PER_CALL_CAP_MINUTES bounds ONE call, for EVERY caller,
+#   Steve included; a spoken wind-down lands
+#   PER_CALL_WARNDOWN_MINUTES before the cutoff, then a
+#   polite close ends the call.
+# - CALLER_DAILY_CAP_MINUTES bounds one non-Steve caller's
+#   answered minutes per day; GLOBAL_DAILY_CAP_MINUTES
+#   bounds all non-Steve talk per day. Steve is exempt from
+#   both daily caps — they exist to bound strangers' meters,
+#   not his. Once a daily cap is hit, new non-Steve calls get
+#   a brief polite decline for the rest of the day.
+# - Every trip files a cap_event record in the message store
+#   (phonemsg.save_cap_event) — the feed the closure watch
+#   reads. That is the prompt half of the rule: Steve hears
+#   about the stop from the watch, not from a bill.
+PER_CALL_CAP_MINUTES = 45
+PER_CALL_WARNDOWN_MINUTES = 5
+CALLER_DAILY_CAP_MINUTES = 60
+GLOBAL_DAILY_CAP_MINUTES = 180
+
+_CALL_CAP_CLOSE = (
+    "We've reached the limit for one call on this line, so "
+    "I'll have to close here — thank you for calling, and "
+    "please do call back."
+)
+_CALL_WARNDOWN = (
+    "One note from me: we're coming up on the limit for one "
+    "call, so we'll need to wrap up in the next few minutes."
+)
+_DAILY_CAP_DECLINE = (
+    "I'm sorry — this line has reached its limit for today, "
+    "so I can't stay on a call right now. Please call back "
+    "tomorrow."
+)
+
+
+def _daily_cap_block(session):
+    """Which daily cap, if any, this call starts already
+    over: "caller_daily", "global_daily", or "". Computed
+    once, at setup, from today's call-log ledger
+    (phonemsg.todays_call_seconds) — the verdict the whole
+    call then carries, like the opt-in verdict. Steve's
+    number is exempt; an unparseable identity and a store
+    that cannot be read both degrade to "" (no block) rather
+    than break the call — the per-call cap, enforced from
+    the session clock, still bounds the meter."""
+    number = _other_party_number(session)
+    if not number or number == OWNER_NUMBER:
+        return ""
+    try:
+        totals = phonemsg.todays_call_seconds(OWNER_NUMBER)
+    except Exception:  # noqa: BLE001 - caps must not break a call
+        return ""
+    if totals.get("by_caller", {}).get(number, 0) >= (
+        CALLER_DAILY_CAP_MINUTES * 60
+    ):
+        return "caller_daily"
+    if totals.get("non_owner_total", 0) >= GLOBAL_DAILY_CAP_MINUTES * 60:
+        return "global_daily"
+    return ""
 
 # Deterministic hang-up (Dec 8, 2026). When the caller's utterance
 # IS a sign-off, JessieBrain.reply sets session.end_call and the
@@ -446,6 +630,28 @@ class Session:
         self.issue = ""
         self._issue_reported = False
         self._urls_reported = set()
+        # Owner challenge state (brain 2026-12-30.1): the
+        # second factor on the owner gate. owner_verified is
+        # set in code when the challenge phrase or the keypad
+        # PIN passes ON THIS CALL; owner_challenge is the
+        # armed ladder while a challenge is outstanding —
+        # {"stage": "phrase"|"pin", "attempts": int,
+        # "pin_digits": str} — and None when no challenge is
+        # armed. A failed ladder sets the challenge's "failed"
+        # flag and the private tools stay locked for the call.
+        self.owner_verified = False
+        self.owner_challenge = None
+        # Wallet-cap state (brain 2026-12-30.1): cap_block is
+        # the daily-cap verdict computed at setup ("",
+        # "caller_daily", or "global_daily" — see
+        # _daily_cap_block); cap_declined marks the decline
+        # already delivered; cap_warned marks the per-call
+        # wind-down already spoken; cap_closed marks the
+        # per-call cutoff already enforced.
+        self.cap_block = ""
+        self.cap_declined = False
+        self.cap_warned = False
+        self.cap_closed = False
 
     def setup(self, msg):
         self.started_at = datetime.now(timezone.utc)
@@ -475,6 +681,34 @@ class Session:
             )
         except Exception:  # noqa: BLE001 - the gate must not break a call
             self.caller_optin = None
+        # The daily wallet-cap verdict (brain 2026-12-30.1),
+        # computed beside the opt-in verdict and carried the
+        # same way: a non-Steve caller who starts the day
+        # already over a daily cap gets the polite decline on
+        # their first turn (see JessieBrain._cap_pre_reply),
+        # and the trip is filed as a cap_event record so the
+        # watch prompts Steve. A failure here degrades to no
+        # block, never to a broken call.
+        try:
+            self.cap_block = _daily_cap_block(self)
+        except Exception:  # noqa: BLE001 - caps must not break a call
+            self.cap_block = ""
+        if self.cap_block:
+            try:
+                phonemsg.save_cap_event(
+                    self,
+                    "caller_daily_cap"
+                    if self.cap_block == "caller_daily"
+                    else "global_daily_cap",
+                    caller_number=_other_party_number(self) or "",
+                    detail=(
+                        "call declined at setup: the "
+                        + self.cap_block.replace("_", " ")
+                        + " cap was already reached today"
+                    ),
+                )
+            except Exception:  # noqa: BLE001 - the record must not break a call
+                pass
         # The diagnostic log opens with the verdict and how it was
         # established (callog; never raises, never breaks a call).
         callog.log_verdict(self)
@@ -558,6 +792,31 @@ class JessieBrain:
 
     async def reply(self, session, caller_text):
         caller_text = (caller_text or "").strip()
+        # Code-consumed turns (brain 2026-12-30.1): the wallet
+        # caps and the owner challenge are state machines that
+        # run BEFORE the model. A cap cutoff must not spend a
+        # model call to announce itself, and a challenge
+        # attempt is checked in code, never graded by the
+        # model. Each pre-reply returns None when the turn is
+        # the caller's own (carry on to the model) or a
+        # finished exchange / a substitution for one.
+        cap_line = self._cap_pre_reply(session)
+        if cap_line is not None:
+            return self._consumed_reply(session, caller_text, cap_line)
+        challenge = self._challenge_pre_reply(session, caller_text)
+        if challenge is not None:
+            if challenge.get("reply") is not None:
+                return self._consumed_reply(
+                    session,
+                    challenge.get("history_text", caller_text),
+                    challenge["reply"],
+                )
+            # The turn VERIFIED the call: it proceeds to the
+            # model under a substituted text, so neither the
+            # phrase nor the keyed digits enter the history or
+            # the log — the record says a factor matched, in
+            # code, and nothing more.
+            caller_text = challenge["proceed_text"]
         # Diagnostic log: the caller's turn, as heard (callog;
         # never raises, never breaks a call).
         callog.log_turn(session, "caller", caller_text)
@@ -584,6 +843,28 @@ class JessieBrain:
                     if text
                     else _UNANSWERED_SIGN_OFF
                 )
+        # Per-call wind-down (brain 2026-12-30.1): once, when
+        # the call crosses into the last minutes before the
+        # per-call cap, the warning is appended in code — the
+        # same pattern as the unanswered-question sign-off
+        # above. The cutoff itself is enforced before the
+        # model (see _cap_pre_reply), so a turn that reaches
+        # this point is by construction under the cap.
+        if (
+            not _is_farewell(caller_text)
+            and getattr(session, "started_at", None) is not None
+            and not getattr(session, "cap_warned", False)
+        ):
+            elapsed = (
+                datetime.now(timezone.utc) - session.started_at
+            ).total_seconds()
+            if elapsed >= (PER_CALL_CAP_MINUTES - PER_CALL_WARNDOWN_MINUTES) * 60:
+                session.cap_warned = True
+                text = (
+                    text + " " + _CALL_WARNDOWN
+                    if text
+                    else _CALL_WARNDOWN
+                )
         # Diagnostic log, on the final spoken text: every project
         # address she speaks, with its LINKS key — and an address
         # that is not in the table files its automatic field
@@ -605,6 +886,342 @@ class JessieBrain:
         callog.log_turn(session, "jessie", text)
         session.history.append({"role": "assistant", "content": text})
         return text
+
+    def _consumed_reply(self, session, history_text, text):
+        """Finish a turn that code consumed before the model
+        (a wallet-cap line, a challenge line): the exchange is
+        logged and appended exactly like a model turn, so the
+        transcript and the end-of-call sweep see the whole
+        call — the caps and the ladder are part of the record,
+        not a gap in it."""
+        callog.log_turn(session, "caller", history_text)
+        session.history.append({"role": "user", "content": history_text})
+        text = _speakable(text)
+        callog.log_turn(session, "jessie", text)
+        session.history.append({"role": "assistant", "content": text})
+        return text
+
+    def _cap_pre_reply(self, session):
+        """The wallet caps' turn-level enforcement (brain
+        2026-12-30.1), run before the model: a daily-capped
+        caller's first turn gets the decline and the call
+        ends; a call that has run to the per-call cap gets
+        the polite close and ends. Returns the finished line,
+        or None when no cap governs this turn."""
+        if getattr(session, "cap_block", "") and not getattr(
+            session, "cap_declined", False
+        ):
+            session.cap_declined = True
+            session.end_call = True
+            return _DAILY_CAP_DECLINE
+        started = getattr(session, "started_at", None)
+        if started is not None and not getattr(session, "cap_closed", False):
+            elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+            if elapsed >= PER_CALL_CAP_MINUTES * 60:
+                session.cap_closed = True
+                session.end_call = True
+                try:
+                    phonemsg.save_cap_event(
+                        session,
+                        "per_call_cap",
+                        caller_number=_other_party_number(session) or "",
+                        detail=(
+                            "call closed at the "
+                            f"{PER_CALL_CAP_MINUTES}-minute per-call cap"
+                        ),
+                    )
+                except Exception:  # noqa: BLE001 - the record must not break a call
+                    pass
+                return _CALL_CAP_CLOSE
+        return None
+
+    def _challenge_pre_reply(self, session, caller_text):
+        """Consume one turn for the owner challenge ladder,
+        when one is armed on this call (brain 2026-12-30.1).
+        Returns None when the turn is not the challenge's —
+        ordinary conversation, including every turn on a
+        non-owner call: the ladder only ever arms behind the
+        owner gate, and the ownership check below re-verifies
+        that on every turn it might consume. Returns
+        {"reply": line, "history_text": ...} for a finished
+        exchange, or {"proceed_text": ...} when the turn
+        VERIFIED the call and should proceed to the model
+        under a substituted text."""
+        ch = getattr(session, "owner_challenge", None)
+        if not isinstance(ch, dict) or ch.get("failed"):
+            return None
+        if getattr(session, "owner_verified", False):
+            return None
+        if not _caller_is_owner(session):
+            # In the gate's own spirit: a challenge must never
+            # be answerable by another caller. If one is somehow
+            # armed on the wrong call, stand it down.
+            session.owner_challenge = None
+            return None
+        dtmf = _DTMF_TURN_RE.match(caller_text.strip())
+        if dtmf:
+            return self._challenge_dtmf(session, ch, dtmf.group(1))
+        if _is_farewell(caller_text):
+            # The caller is leaving: the ladder stands down and
+            # the ordinary farewell path runs.
+            session.owner_challenge = None
+            return None
+        if _owner_phrase():
+            if _phrase_matches(caller_text):
+                return {
+                    "proceed_text": self._challenge_success(session, "phrase")
+                }
+            if len(caller_text.split()) <= _PHRASE_ATTEMPT_MAX_WORDS:
+                line = self._challenge_failure_line(
+                    session, ch, heard=caller_text
+                )
+                return {"reply": line, "history_text": caller_text}
+        return None
+
+    def _challenge_dtmf(self, session, ch, digit):
+        """One keypad turn on the ladder. Digits accumulate in
+        code; the history text is a placeholder, so what was
+        keyed never enters the transcript or the log. An
+        intermediate digit answers with an empty line — the
+        caller hears his own keying, not a commentary on it —
+        and the entry is judged as soon as it could be the
+        PIN (a match at four or five digits), at six digits,
+        or at the pound key. Keying at any point also takes
+        the keypad path: a caller who starts keying has taken
+        the fallback whether or not the offer was spoken yet."""
+        if digit == "*":
+            ch["pin_digits"] = ""
+            return {
+                "reply": "Cleared — key it in again whenever you're ready.",
+                "history_text": "(keypad entry)",
+            }
+        if digit == "#":
+            if len(ch.get("pin_digits", "")) >= 4:
+                return self._challenge_pin_verdict(session, ch)
+            return {
+                "reply": (
+                    "I need at least four digits — key in the "
+                    "rest, then pound."
+                ),
+                "history_text": "(keypad entry)",
+            }
+        if len(digit) != 1 or not digit.isdigit():
+            return None
+        ch["stage"] = "pin"
+        ch["pin_offered"] = True
+        ch["pin_digits"] = ch.get("pin_digits", "") + digit
+        buf = ch["pin_digits"]
+        if len(buf) >= 4 and _pin_matches(buf):
+            return {"proceed_text": self._challenge_success(session, "pin")}
+        if len(buf) >= 6:
+            return self._challenge_pin_verdict(session, ch)
+        return {"reply": "", "history_text": "(keypad entry)"}
+
+    def _challenge_pin_verdict(self, session, ch):
+        """Judge a completed keypad entry: the pound key, or
+        six digits keyed with no match on the way."""
+        buf = ch.get("pin_digits", "")
+        ch["pin_digits"] = ""
+        if len(buf) >= 4 and _pin_matches(buf):
+            return {"proceed_text": self._challenge_success(session, "pin")}
+        line = self._challenge_failure_line(session, ch)
+        return {"reply": line, "history_text": "(keypad entry)"}
+
+    def _challenge_failure_line(self, session, ch, heard=None):
+        """Advance the ladder after one failed attempt and
+        return the line to speak. Phrase stage: the attempt is
+        READ BACK — it is the caller's own words, harmless to
+        repeat, and hearing what the line heard is what makes
+        a retry fair — and another try is invited; at the
+        stage limit the keypad is offered when a PIN is
+        configured, and otherwise the ladder fails. Pin stage:
+        a failed entry (or a failed spoken attempt while
+        keying) spends the stage's smaller budget, then the
+        ladder fails."""
+        ch["attempts"] = ch.get("attempts", 0) + 1
+        if ch.get("stage") == "phrase":
+            if ch["attempts"] >= OWNER_CHALLENGE_MAX_PHRASE_ATTEMPTS:
+                if _owner_pin_configured():
+                    ch["stage"] = "pin"
+                    ch["attempts"] = 0
+                    ch["pin_offered"] = True
+                    ch["pin_digits"] = ""
+                    return (
+                        "Voice isn't getting it — that's three "
+                        "tries. You can key it in instead: enter "
+                        "your PIN on the keypad, four to six "
+                        "digits, and I'll check it here."
+                    )
+                return self._challenge_fail(session, ch)
+            if heard:
+                return (
+                    f'I heard "{heard}" — that\'s not the '
+                    "phrase. Try again, or I can take a message "
+                    "instead."
+                )
+            return (
+                "That's not the phrase. Try again, or I can "
+                "take a message instead."
+            )
+        if ch["attempts"] >= OWNER_CHALLENGE_MAX_PIN_ATTEMPTS:
+            return self._challenge_fail(session, ch)
+        return (
+            "That's not it. Key the PIN in again, or say the "
+            "phrase if you'd rather."
+        )
+
+    def _challenge_success(self, session, method):
+        """The factor passed, in code: the call is verified
+        for the private tools, the ladder is cleared, and the
+        verification is logged (method only — never the
+        phrase, never the digits). Returns the substituted
+        turn text the model sees."""
+        session.owner_verified = True
+        session.owner_challenge = None
+        callog.log_event(session, "owner_verified", method=method)
+        return (
+            "(the owner "
+            + ("phrase" if method == "phrase" else "keypad PIN")
+            + " — matched in code)"
+        )
+
+    def _challenge_fail(self, session, ch):
+        """Both factors exhausted: fail closed, fail soft. The
+        tools stay locked for the rest of the call, the caller
+        is offered a message like any other call, and an
+        owner_gate_failed record lands in the message store —
+        the feed the closure watch reads — so the lockout is
+        never silent. The NEXT call can verify again; nothing
+        about a failed ladder follows the caller anywhere."""
+        ch["failed"] = True
+        try:
+            phonemsg.save_cap_event(
+                session,
+                "owner_gate_failed",
+                caller_number=_other_party_number(session) or "",
+                detail=(
+                    f"stage {ch.get('stage', '')}, "
+                    f"{ch.get('attempts', 0)} failed attempt(s) "
+                    "on the final stage"
+                ),
+            )
+        except Exception:  # noqa: BLE001 - the record must not break a call
+            pass
+        callog.log_event(
+            session,
+            "owner_gate_failed",
+            stage=ch.get("stage", ""),
+            attempts=ch.get("attempts", 0),
+        )
+        return (
+            "The verification didn't pass, so I can't open "
+            "Steve's calendar or email on this call. I can take "
+            "the request as a message instead — it will be "
+            "picked up from there."
+        )
+
+    def _arm_owner_challenge(self, session):
+        """Arm the ladder on this call, in the stage the
+        deployment's secrets support: the phrase first when a
+        phrase is configured, the keypad directly when only a
+        PIN is."""
+        ch = getattr(session, "owner_challenge", None)
+        if not isinstance(ch, dict):
+            ch = session.owner_challenge = {
+                "stage": "phrase" if _owner_phrase() else "pin",
+                "attempts": 0,
+                "pin_digits": "",
+                "pin_offered": not _owner_phrase(),
+                "failed": False,
+            }
+        return ch
+
+    def _owner_challenge_result(self, session, name):
+        """The dispatch half of the owner challenge (brain
+        2026-12-30.1): the caller IS at Steve's number but this
+        call is not verified, so the private tool does not
+        run. Three shapes, by ladder state — a failed ladder
+        (locked for the call), no second factor configured on
+        this deployment (fail closed), or a live ladder (ask
+        for the factor; the check itself happens in code when
+        the caller answers — see _challenge_pre_reply)."""
+        ch = getattr(session, "owner_challenge", None)
+        if isinstance(ch, dict) and ch.get("failed"):
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": "owner_verification_failed",
+                    "note": (
+                        "Verification already failed on this "
+                        "call, so the private tools stay locked "
+                        "for the rest of it. Do not ask for the "
+                        "phrase or the PIN again on this call. "
+                        "Take a message that captures the "
+                        "request itself, the usual way, and let "
+                        "him know it will be picked up from "
+                        "there."
+                    ),
+                }
+            )
+        if not _owner_phrase() and not _owner_pin_configured():
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": "owner_verification_unavailable",
+                    "note": (
+                        "The caller is at Steve's number, but "
+                        "the second factor for the private "
+                        "tools is not set up on this line, so "
+                        "the lookup did not run and cannot run "
+                        "on this call. Do not ask for a phrase "
+                        "or a PIN — there is nothing to check "
+                        "against. Defer exactly as you would "
+                        "for any other caller: it goes through "
+                        "Steve himself, and you can take a "
+                        "message that captures the request "
+                        "itself."
+                    ),
+                }
+            )
+        self._arm_owner_challenge(session)
+        if _owner_phrase():
+            ask = (
+                "Ask for the owner challenge phrase, in your "
+                "own words — for example: 'Before I look at "
+                "that, I need the phrase — the one Steve set "
+                "for this line.' Do not describe the phrase, "
+                "hint at its content, or say how long it is; "
+                "you do not know it and must not guess at it. "
+                "Code checks his answer when he speaks it; "
+                "when the call is verified your instructions "
+                "will say so, and then you may run the lookup "
+                "he asked for. If he would rather key it in, "
+                "he can enter his PIN on the phone keypad "
+                "instead — code checks that too. If he doesn't "
+                "want to do either, take a message that "
+                "captures the request itself, the usual way."
+            )
+        else:
+            ask = (
+                "Ask him to key in his PIN on the phone "
+                "keypad — four to six digits. Code checks it "
+                "as he keys; when the call is verified your "
+                "instructions will say so, and then you may "
+                "run the lookup he asked for. If he doesn't "
+                "want to, take a message that captures the "
+                "request itself, the usual way."
+            )
+        return json.dumps(
+            {
+                "ok": False,
+                "error": "owner_verification_required",
+                "note": (
+                    "The caller is at Steve's number, but this "
+                    "call has not been verified, so the lookup "
+                    "did not run. " + ask
+                ),
+            }
+        )
 
     def _police_spoken_urls(self, session, text):
         """Log each project-domain address in a spoken reply with
@@ -765,6 +1382,19 @@ class JessieBrain:
         optin_line = self._optin_line(session)
         if optin_line:
             prompt += "\n\n" + optin_line
+        if getattr(session, "owner_verified", False):
+            # The owner challenge passed, in code, on this call
+            # (brain 2026-12-30.1): the private tools are
+            # unlocked, and she is told so plainly — without
+            # this line she would keep deferring out of the
+            # habit the gate taught her.
+            prompt += (
+                "\n\nOWNER VERIFIED — CHECKED IN CODE ON THIS "
+                "CALL: the caller at Steve's number passed the "
+                "owner challenge in code (the phrase, or the "
+                "keypad PIN). His calendar and email lookups "
+                "are unlocked for this call."
+            )
         client_brief = self._client_brief(session)
         if client_brief:
             prompt += "\n\n" + client_brief
@@ -1080,6 +1710,17 @@ class JessieBrain:
                 "(brain 2026-12-29.1)",
                 error=error,
             )
+        elif error in (
+            "owner_verification_required",
+            "owner_verification_failed",
+            "owner_verification_unavailable",
+        ):
+            callog.log_action(
+                session, name, "blocked_gate",
+                "owner challenge — second factor (brain "
+                "2026-12-30.1)",
+                error=error,
+            )
         elif parsed.get("ok"):
             callog.log_action(session, name, "executed", "read-only tool")
         else:
@@ -1183,6 +1824,9 @@ class JessieBrain:
             # access goes through Steve personally, and the
             # request itself becomes a message to him through
             # the normal save path, so he sees what was asked.
+            # Non-Steve callers never reach the challenge step
+            # (brain 2026-12-30.1): the ladder below arms only
+            # behind this check.
             return json.dumps(
                 {
                     "ok": False,
@@ -1206,6 +1850,18 @@ class JessieBrain:
                     ),
                 }
             )
+        if name in OWNER_ONLY_TOOLS and not getattr(
+            session, "owner_verified", False
+        ):
+            # The owner challenge (brain 2026-12-30.1): the
+            # caller IS at Steve's number, but the number alone
+            # no longer opens the private tools — the Dec 30
+            # red-team spoof proved it is the only factor a
+            # spoofer needs. Until the challenge phrase or the
+            # keypad PIN passes in code on this call, the tool
+            # does not run; the result arms the ladder and
+            # tells her what to ask for.
+            return self._owner_challenge_result(session, name)
         return google_tools.execute_tool(name, tool_input)
 
     def extract_message_via_model(self, history):
@@ -1458,17 +2114,23 @@ class JessieBrain:
         2026-12-29.1): for any other caller they are not
         offered at all, so the model cannot reach for them —
         and dispatch refuses them anyway (see _dispatch_tool)
-        if a call is attempted. Every other tool is offered
-        to every caller exactly as before."""
+        if a call is attempted. The send tool is filtered the
+        same way one build later (brain 2026-12-30.1): its
+        link list is per-caller, and a non-Steve caller is
+        never shown Steve's six command links (see
+        texting.tool_definitions_for) — and send_link_text
+        refuses them at dispatch regardless. Every other tool
+        is offered to every caller exactly as before."""
+        owner = _caller_is_owner(session)
         defs = google_tools.TOOL_DEFINITIONS
-        if not _caller_is_owner(session):
+        if not owner:
             defs = [
                 d for d in defs if d.get("name") not in OWNER_ONLY_TOOLS
             ]
         return (
             defs
             + phonemsg.TOOL_DEFINITIONS
-            + texting.TOOL_DEFINITIONS
+            + texting.tool_definitions_for(owner)
             + notebook.TOOL_DEFINITIONS
         )
 

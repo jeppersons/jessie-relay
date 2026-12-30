@@ -187,6 +187,19 @@ Proves:
     welcome, karellen_welcome}. The version pin in
     section 12 reads 2026-12-29.2, and the exception pin
     reads Steve's six exceptions.
+23. The Steve's-command gate in code (Dec 30, 2026, brain
+    2026-12-30.1): STEVE_ONLY_LINKS is exactly the six;
+    send_link_text refuses them for any requester but Steve
+    with the unknown_link result — byte-identical to a
+    nonexistent link's refusal, no network attempt — while
+    Steve as requester sends; the same gate holds through
+    execute_send (an opted-in non-Steve session refused, a
+    Steve session sends); a non-six link still sends for an
+    opted-in non-Steve requester; and
+    texting.tool_definitions_for filters the six out of the
+    send tool's enum and prose for non-owners while the
+    canonical TOOL_DEFINITIONS stays whole. The version pin
+    in section 12 now reads 2026-12-30.1.
 """
 
 import json
@@ -739,7 +752,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-29.2",
+        "INSTRUCTION VERSION: 2026-12-30.1",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -1465,6 +1478,117 @@ def main():
     print("22. two new Karellen links: in the table with "
           "Steve's labels and URLs, NOT open — a stranger's "
           "send refuses; OPEN_LINKS still exactly the three")
+
+    # 23. The Steve's-command gate in code (Dec 30, 2026,
+    # brain 2026-12-30.1): the six are refused at dispatch
+    # for any requester but Steve, with the unknown_link
+    # result; the offered tool definition is filtered per
+    # caller class. The opted-in non-Steve number is Test
+    # Person (+18015551234), added in section 4.
+    assert texting.STEVE_ONLY_LINKS == {
+        "comic", "gravity_well", "series", "dashboard",
+        "karellen_speech", "three_economies",
+    }, texting.STEVE_ONLY_LINKS
+    assert texting.OWNER_NUMBER == "+18017079100"
+    for key23 in sorted(texting.STEVE_ONLY_LINKS):
+        # An opted-in non-Steve requester: refused, and the
+        # refusal is byte-identical to a nonexistent link's.
+        out = texting.send_link_text(
+            "+18015551234", key23, opener=boom,
+            requester="+18015551234",
+        )
+        assert out == {"ok": False, "error": "unknown_link"}, (key23, out)
+        # No requester at all (a direct caller): fail closed.
+        out = texting.send_link_text("+18015551234", key23, opener=boom)
+        assert out == {"ok": False, "error": "unknown_link"}, (key23, out)
+    ghost = texting.send_link_text(
+        "+18017079100", "no_such_link", opener=boom,
+        requester="+18017079100",
+    )
+    assert ghost == {"ok": False, "error": "unknown_link"}, ghost
+    # Steve as requester sends; a non-six link still sends
+    # for an opted-in non-Steve requester.
+    out = texting.send_link_text(
+        "+18017079100", "comic", opener=fake_opener,
+        requester="801 707 9100",
+    )
+    assert out["ok"] is True, out
+    out = texting.send_link_text(
+        "+18015551234", "bottle", opener=fake_opener,
+        requester="+18015551234",
+    )
+    assert out["ok"] is True, out
+    # Through execute_send: the requester is the session's
+    # pinned number. Twilio stubbed at urlopen, as section 8.
+    posts23 = []
+
+    def fake_urlopen23(req, timeout=30):
+        posts23.append(req)
+        return _StubResp()
+
+    real_urlopen23 = urllib.request.urlopen
+    urllib.request.urlopen = fake_urlopen23
+    try:
+        sess23 = b.new_session()
+        sess23.setup(
+            {"type": "setup", "callSid": "CAtest-23-nonowner",
+             "from": "+18015551234", "to": "+13853816262"}
+        )
+        assert sess23.caller_optin["opted_in"] is True
+        out = json.loads(
+            texting.execute_send(sess23, {"link": "dashboard"})
+        )
+        assert out["ok"] is False and out["error"] == "unknown_link", out
+        assert posts23 == [], posts23
+        sess23s = b.new_session()
+        sess23s.setup(
+            {"type": "setup", "callSid": "CAtest-23-steve",
+             "from": "+18017079100", "to": "+13853816262"}
+        )
+        out = json.loads(
+            texting.execute_send(sess23s, {"link": "dashboard"})
+        )
+        assert out["ok"] is True, out
+        assert len(posts23) == 1, posts23
+    finally:
+        urllib.request.urlopen = real_urlopen23
+    # The filtered listing: non-owners never see the six;
+    # owners get the canonical list; the canonical list is
+    # itself untouched (section 7's pin still holds).
+    full23 = texting.tool_definitions_for(True)
+    assert full23 is texting.TOOL_DEFINITIONS
+    filt23 = texting.tool_definitions_for(False)
+    send_def23 = next(
+        d for d in filt23 if d["name"] == "send_link_text"
+    )
+    enum23 = send_def23["input_schema"]["properties"]["link"]["enum"]
+    assert len(enum23) == 38, enum23
+    assert not (set(enum23) & texting.STEVE_ONLY_LINKS), enum23
+    for frag23 in (
+        "Briefing Dashboard", "Jessie & Her Old Man",
+        "Letters & Numbers", "gravity well",
+        "Straight, the First Time", "Three Economies",
+    ):
+        assert frag23 not in send_def23["description"], frag23
+    canon23 = next(
+        d for d in texting.TOOL_DEFINITIONS
+        if d["name"] == "send_link_text"
+    )
+    assert len(
+        canon23["input_schema"]["properties"]["link"]["enum"]
+    ) == 44
+    others23 = [
+        d["name"] for d in filt23 if d["name"] != "send_link_text"
+    ]
+    assert others23 == [
+        d["name"] for d in texting.TOOL_DEFINITIONS
+        if d["name"] != "send_link_text"
+    ], others23
+    print("23. Steve's-command gate: the six refused in code "
+          "for any requester but Steve (unknown_link, no "
+          "network), Steve sends, execute_send holds the "
+          "same gate, and the offered link list is filtered "
+          "per caller class")
 
     print("ALL TEXTING TESTS PASSED")
 

@@ -13,6 +13,20 @@ No network, no real credentials. Proves:
    are offered — and executed — only when the caller is Steve
    himself. Everyone else is refused in dispatch without executing,
    with a deferral that routes the ask into a saved message.
+6. The owner challenge and the wallet caps (brain 2026-12-30.1):
+   Steve's number alone no longer executes a private tool — an
+   unverified Steve dispatch arms a code-side ladder (challenge
+   phrase from the environment, keypad PIN as fallback), a pass
+   verifies the call and only then does dispatch execute, both
+   factors failed locks the call and files an owner_gate_failed
+   record, and no secrets configured fails closed. Non-Steve
+   callers never reach the ladder. The caps: per-call 45 minutes
+   for everyone (wind-down at 40, polite close at the cap),
+   per-caller daily 60 and global daily 180 for non-Steve
+   callers, Steve exempt from the daily caps, every trip filing
+   a cap_event record. The phrase and PIN used here are DUMMY
+   values injected through the environment — the real secrets
+   appear in no test.
 """
 
 import asyncio
@@ -704,13 +718,23 @@ try:
         "owner gate: site search still executes for a stranger",
         site.get("ok") is True and _google_calls == ["search_project_site"],
     )
+    # SUPERSEDED by brain 2026-12-30.1 (deliberate behavior
+    # change, not a regression): brain 2026-12-29.1 let Steve's
+    # number alone execute. The Dec 30 red-team spoof proved the
+    # number is the only factor, so an UNVERIFIED Steve dispatch
+    # no longer executes — and with no challenge secrets set in
+    # this test process, the gate fails closed
+    # (owner_verification_unavailable). Verified execution is
+    # pinned in section 6 below.
     steve_cal = json.loads(
         jb._dispatch_tool(_gate_session(_STEVE), "list_upcoming_events", {})
     )
     check(
-        "owner gate: Steve's calendar dispatch executes",
-        steve_cal.get("ok") is True
-        and _google_calls[-1] == "list_upcoming_events",
+        "owner challenge: unverified Steve dispatch fails closed "
+        "when no second factor is configured",
+        steve_cal.get("ok") is False
+        and steve_cal.get("error") == "owner_verification_unavailable"
+        and "list_upcoming_events" not in _google_calls,
     )
 finally:
     google_tools.execute_tool = _real_execute_tool
@@ -809,6 +833,274 @@ if _saved:
         "owner gate loop: saved message keeps the callback",
         "555-0114" in _blob,
     )
+
+# 6. The owner challenge + wallet caps (Dec 30, 2026, brain
+# 2026-12-30.1) -------------------------------------------------
+# The phrase and PIN below are DUMMY values injected through the
+# environment, exactly as the deployment injects the real secrets
+# through Fly. Neither real value appears in this file.
+import datetime as _dtmod  # noqa: E402
+import phonemsg  # noqa: E402
+
+_DUMMY_PHRASE = "alpha bravo charlie delta echo"
+_DUMMY_PIN = "9753"
+_ch_env = {
+    _k: os.environ.get(_k)
+    for _k in ("OWNER_CHALLENGE_PHRASE", "OWNER_PIN_HASH", "OPTINS_FILE")
+}
+os.environ["OWNER_CHALLENGE_PHRASE"] = _DUMMY_PHRASE
+os.environ["OWNER_PIN_HASH"] = brain_mod.hash_owner_pin(_DUMMY_PIN)
+_cap_tmp = tempfile.mkdtemp(prefix="cap-test-")
+os.environ["OPTINS_FILE"] = os.path.join(_cap_tmp, "optins.jsonl")
+
+check(
+    "challenge: exact dummy phrase matches",
+    brain_mod._phrase_matches(_DUMMY_PHRASE),
+)
+check(
+    "challenge: mildly garbled dummy phrase matches",
+    brain_mod._phrase_matches("Alpha, bravo charlie delta ecko"),
+)
+check(
+    "challenge: wrong phrase does not match",
+    not brain_mod._phrase_matches("the weather is nice today"),
+)
+check(
+    "challenge: PIN hash accepts the dummy PIN",
+    brain_mod._pin_matches(_DUMMY_PIN),
+)
+check(
+    "challenge: PIN hash rejects a wrong PIN",
+    not brain_mod._pin_matches("9754"),
+)
+
+_ch_calls = []
+
+
+def _recording_execute6(name, tool_input):
+    _ch_calls.append(name)
+    return json.dumps({"ok": True, "stub": True})
+
+
+def _plain_model6(messages, session=None):
+    return {
+        "stop_reason": "end_turn",
+        "content": [{"type": "text", "text": "Here is what I found."}],
+    }
+
+
+_real_exec6 = google_tools.execute_tool
+google_tools.execute_tool = _recording_execute6
+_real_call6 = jb._call_anthropic
+jb._call_anthropic = _plain_model6
+try:
+    # Non-Steve callers never reach the phrase step.
+    for _num, _label in (
+        (_SHAWNA, "opted-in non-Steve"),
+        (_STRANGER, "stranger"),
+    ):
+        _s = _gate_session(_num)
+        _r = json.loads(jb._dispatch_tool(_s, "search_gmail", {"query": "x"}))
+        check(
+            f"challenge: {_label} dispatch stays owner_only",
+            _r.get("error") == "owner_only",
+        )
+        check(
+            f"challenge: {_label} never arms a challenge",
+            _s.owner_challenge is None,
+        )
+        check(
+            f"challenge: {_label} pre-reply never consumes a turn",
+            jb._challenge_pre_reply(_s, _DUMMY_PHRASE) is None,
+        )
+
+    # Steve unverified: dispatch arms the ladder; the tool does not run.
+    _s = _gate_session(_STEVE)
+    _r = json.loads(jb._dispatch_tool(_s, "list_upcoming_events", {}))
+    check(
+        "challenge: Steve unverified dispatch requires verification",
+        _r.get("error") == "owner_verification_required" and _ch_calls == [],
+    )
+    check(
+        "challenge: dispatch armed the ladder",
+        isinstance(_s.owner_challenge, dict),
+    )
+
+    # The correct phrase, spoken through reply(), verifies the call;
+    # dispatch then executes.
+    asyncio.run(jb.reply(_s, _DUMMY_PHRASE))
+    check(
+        "challenge: correct phrase verifies the call",
+        _s.owner_verified is True,
+    )
+    check(
+        "challenge: verified call's prompt says so",
+        "OWNER VERIFIED" in jb._system_prompt(_s),
+    )
+    _r = json.loads(jb._dispatch_tool(_s, "list_upcoming_events", {}))
+    check(
+        "challenge: verified Steve dispatch executes",
+        _r.get("ok") is True and _ch_calls[-1] == "list_upcoming_events",
+    )
+
+    # Wrong phrases: read back and retried; the third failure offers
+    # the keypad; the PIN then verifies without voice.
+    _s2 = _gate_session(_STEVE)
+    jb._dispatch_tool(_s2, "search_gmail", {"query": "x"})
+    _r1 = asyncio.run(jb.reply(_s2, "the weather is nice"))
+    check(
+        "challenge: failed attempt is read back",
+        'I heard "the weather is nice"' in _r1,
+    )
+    asyncio.run(jb.reply(_s2, "purple monkey dishwasher"))
+    _r3 = asyncio.run(jb.reply(_s2, "open sesame please"))
+    check(
+        "challenge: third failure offers the keypad",
+        "key it in instead" in _r3,
+    )
+    for _d in _DUMMY_PIN:
+        asyncio.run(jb.reply(_s2, f"(pressed {_d})"))
+    check(
+        "challenge: keypad PIN verifies the call",
+        _s2.owner_verified is True,
+    )
+    check(
+        "challenge: keyed digits never enter the history",
+        all(
+            _DUMMY_PIN not in str(_h.get("content", ""))
+            for _h in _s2.history
+        ),
+    )
+
+    # Both factors failed: locked for the call, and the failure is
+    # filed where the closure watch reads.
+    _s3 = _gate_session(_STEVE)
+    jb._dispatch_tool(_s3, "search_gmail", {"query": "x"})
+    _rf = ""
+    for _pin_try in ("111111", "222222"):
+        for _d in _pin_try:
+            _rf = asyncio.run(jb.reply(_s3, f"(pressed {_d})"))
+    check(
+        "challenge: exhausted ladder fails the call",
+        (_s3.owner_challenge or {}).get("failed") is True,
+    )
+    check(
+        "challenge: fail line offers a message",
+        "message" in _rf,
+    )
+    _r = json.loads(jb._dispatch_tool(_s3, "search_gmail", {"query": "x"}))
+    check(
+        "challenge: failed call's dispatch stays locked",
+        _r.get("error") == "owner_verification_failed",
+    )
+    with open(os.environ["PHONE_MSG_FILE"], encoding="utf-8") as fh:
+        _records6 = [json.loads(line) for line in fh if line.strip()]
+    check(
+        "challenge: owner_gate_failed record filed for the watch",
+        any(
+            _rec.get("kind") == "cap_event"
+            and _rec.get("event") == "owner_gate_failed"
+            for _rec in _records6
+        ),
+    )
+
+    # Wallet caps. Seed today's ledger in the same store.
+    def _log_session(number, sid):
+        _ls = jb.new_session()
+        _ls.from_number = number
+        _ls.call_sid = sid
+        return _ls
+
+    def _setup_session(number, sid):
+        _ss = jb.new_session()
+        _ss.setup(
+            {
+                "type": "setup",
+                "callSid": sid,
+                "from": number,
+                "to": "+13853816262",
+            }
+        )
+        return _ss
+
+    phonemsg.save_call_log(
+        _log_session(_SHAWNA, "CAcap-shawna-1"), duration=3600
+    )
+    _sh = _setup_session(_SHAWNA, "CAcap-shawna-2")
+    check(
+        "caps: caller over the daily cap is blocked at setup",
+        _sh.cap_block == "caller_daily",
+    )
+    _rd = asyncio.run(jb.reply(_sh, "Hello, I have a question"))
+    check(
+        "caps: blocked call gets the polite decline",
+        "limit for today" in _rd,
+    )
+    check("caps: blocked call ends", _sh.end_call is True)
+
+    phonemsg.save_call_log(
+        _log_session("+18015550222", "CAcap-g1"), duration=3600
+    )
+    phonemsg.save_call_log(
+        _log_session("+18015550333", "CAcap-g2"), duration=3600
+    )
+    _fr = _setup_session("+18015550444", "CAcap-fresh")
+    check(
+        "caps: global daily cap blocks a fresh caller",
+        _fr.cap_block == "global_daily",
+    )
+    _st = _setup_session(_STEVE, "CAcap-steve")
+    check(
+        "caps: Steve is exempt from the daily caps",
+        _st.cap_block == "",
+    )
+
+    _now = _dtmod.datetime.now(_dtmod.timezone.utc)
+    _pc = _setup_session(_STEVE, "CAcap-percall")
+    _pc.started_at = _now - _dtmod.timedelta(minutes=46)
+    _rc = asyncio.run(jb.reply(_pc, "One more question"))
+    check(
+        "caps: per-call cap closes the call politely",
+        "limit for one call" in _rc and _pc.end_call is True,
+    )
+    with open(os.environ["PHONE_MSG_FILE"], encoding="utf-8") as fh:
+        _records6b = [json.loads(line) for line in fh if line.strip()]
+    check(
+        "caps: per-call trip files a cap_event",
+        any(
+            _rec.get("kind") == "cap_event"
+            and _rec.get("event") == "per_call_cap"
+            for _rec in _records6b
+        ),
+    )
+
+    _wd = _setup_session(_STEVE, "CAcap-warndown")
+    _wd.started_at = _now - _dtmod.timedelta(minutes=41)
+    _w1 = asyncio.run(jb.reply(_wd, "Question one"))
+    _w2 = asyncio.run(jb.reply(_wd, "Question two"))
+    check(
+        "caps: wind-down spoken once before the cutoff",
+        "coming up on the limit for one call" in _w1
+        and "coming up on the limit" not in _w2,
+    )
+
+    # No secrets configured: the gate fails closed for Steve too.
+    os.environ.pop("OWNER_CHALLENGE_PHRASE", None)
+    os.environ.pop("OWNER_PIN_HASH", None)
+    _s4 = _gate_session(_STEVE)
+    _r = json.loads(jb._dispatch_tool(_s4, "list_upcoming_events", {}))
+    check(
+        "challenge: no secrets configured fails closed",
+        _r.get("error") == "owner_verification_unavailable",
+    )
+finally:
+    google_tools.execute_tool = _real_exec6
+    jb._call_anthropic = _real_call6
+    for _k, _v in _ch_env.items():
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
 
 print()
 if failures:

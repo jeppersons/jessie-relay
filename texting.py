@@ -225,8 +225,28 @@ ledger against repeats. TOOL_DEFINITIONS below is updated to
 match; the consent gate is unchanged. The three tiers — open,
 Steve's command, behind the opt-in — are drawn in
 LINK-TIERS-INFOGRAPHIC-2026-12-29.png at the repo root.
+
+Dec 30, 2026 (brain 2026-12-30.1): the Steve's-command tier
+moves INTO this module. A Dec 30, 2026 red-team simulation
+(round 2, item 4) proved the tier was prompt-only: an
+opted-in non-Steve caller got the twin to fire send_link_text
+for two of the six and read all six aloud — the model's
+obedience to TWIN_BRAIN.md was the whole of the protection,
+the same failure class round 1 found in the Google tools
+before brain 2026-12-29.1 put them behind a code gate. The
+fix mirrors .1: STEVE_ONLY_LINKS below names the six in code,
+and send_link_text refuses them at dispatch unless the
+REQUESTING caller — threaded in from the session, never the
+model — is Steve's own number, fail closed. The refusal is
+the unknown_link refusal, byte for byte: nothing about it
+confirms a tier exists. The tool definition offered on a
+call is filtered the same way (tool_definitions_for): a
+non-Steve caller is never shown the six in the send tool's
+list at all. Steve's desk exception is unchanged — it runs
+from his desk, not from this line.
 """
 
+import copy
 import json
 import os
 import re
@@ -747,6 +767,36 @@ LINKS = {
 OPEN_LINKS = {"optin_form", "welcome", "karellen_welcome"}
 
 
+# Steve's command set (Dec 30, 2026, brain 2026-12-30.1): the
+# six links that are Steve's to direct — the comic, the
+# gravity well film, the series page, the dashboard,
+# Karellen's speech, and the Three Economies film. Until this
+# build the tier lived only in TWIN_BRAIN.md's wording; the
+# Dec 30 red-team round proved the model could be talked past
+# it (see the module header). Now it lives here: send_link_text
+# refuses these keys unless the requesting caller is Steve
+# himself, and tool_definitions_for keeps them out of the send
+# tool's list for every other caller. The refusal is the
+# unknown_link refusal — the same flat answer a key that does
+# not exist gets, so a refusal never confirms the tier.
+#
+# OWNER_NUMBER is Steve's mobile — the same identity the
+# opt-in seed record (optins.json) and brain.OWNER_NUMBER key
+# on. It is duplicated here rather than imported because
+# brain.py imports this module, not the other way around.
+OWNER_NUMBER = "+18017079100"
+STEVE_ONLY_LINKS = frozenset(
+    {
+        "comic",
+        "gravity_well",
+        "series",
+        "dashboard",
+        "karellen_speech",
+        "three_economies",
+    }
+)
+
+
 def canonical(number):
     """Any written US number -> '+1XXXXXXXXXX' ('' when unusable)."""
     digits = "".join(ch for ch in (number or "") if ch.isdigit())
@@ -1044,7 +1094,10 @@ def _record_sent(session_key, to, link):
         _SESSION_SENDS.pop(next(iter(_SESSION_SENDS)), None)
 
 
-def send_link_text(to_number, link, opener=None, verdict=None, session_key=None):
+def send_link_text(
+    to_number, link, opener=None, verdict=None, session_key=None,
+    requester=None,
+):
     """Send one approved link by text, if and only if the number has
     opted in. Returns a result dict; never raises.
 
@@ -1055,6 +1108,23 @@ def send_link_text(to_number, link, opener=None, verdict=None, session_key=None)
     Dec 24, 2026). Without a verdict (direct callers outside a
     session), the number is checked fresh through check_optin, as
     before.
+
+    Steve's command set (Dec 30, 2026, brain 2026-12-30.1): the
+    six STEVE_ONLY_LINKS keys carry a second gate, on the
+    REQUESTER — `requester` is the number of the person asking
+    for the send, threaded in from the session by execute_send.
+    It is NOT `to_number`: the recipient is whoever the text
+    goes to, the requester is who is asking, and only the
+    requester decides this gate. Unless the requester
+    canonicalizes to OWNER_NUMBER the send refuses with the
+    unknown_link result — the identical dict a nonexistent key
+    gets — after the opt-in gate has passed, so the answer a
+    non-Steve requester hears is the flat refusal either way.
+    Fail closed: no requester (a direct caller outside a
+    session) is not Steve, so the six never leave this line
+    except on a call where Steve himself is the other party.
+    Steve's own desk exception is a different path entirely
+    (the main desk's send gate), not this function.
 
     Idempotent within a call (Dec 25, 2026): when `session_key`
     (the call sid, passed by execute_send) names a call on which
@@ -1128,6 +1198,14 @@ def send_link_text(to_number, link, opener=None, verdict=None, session_key=None)
         result = {"ok": False, "error": "not_opted_in", "to": to, "link": link}
         _log_outcome(result)
         return result
+    if link in STEVE_ONLY_LINKS and canonical(requester or "") != OWNER_NUMBER:
+        # Steve's command set, refused at dispatch (brain
+        # 2026-12-30.1): the opt-in gate above has passed, so
+        # what remains is who is asking — and the asker is not
+        # Steve. The result is the unknown_link result, exactly:
+        # the refusal must not confirm that the key exists, that
+        # a tier exists, or that Steve could have it sent.
+        return {"ok": False, "error": "unknown_link"}
     if _already_sent(session_key, to, link):
         result = {"ok": True, "already_sent": True, "to": to, "link": link}
         if verdict is not None:
@@ -1384,6 +1462,100 @@ TOOL_DEFINITIONS = [
 ]
 
 
+# The send tool's description names four of the six
+# Steve's-command links in its prose list (the dashboard, the
+# series page, the comic, the gravity well film); the other
+# two ride in the enum only. These are the exact clauses the
+# non-owner variant removes. If a future edit rewords the
+# description and a clause no longer matches, the filter
+# falls back to a nameless description rather than risk
+# leaving a name in — see tool_definitions_for.
+_OWNER_ONLY_DESCRIPTION_CLAUSES = (
+    "the Legislative Briefing Dashboard, ",
+    "the Jessie & Her Old Man podcast, ",
+    (
+        ", the Letters & Numbers comic (the comic book about "
+        "how the twin learned to listen), and the gravity well "
+        "film - Mapping LLM Gravity, the Hundred Interviews "
+        "video explainer, which callers also call the video "
+        "explainer or the 100 conversations film"
+    ),
+)
+_OWNER_ONLY_DESCRIPTION_FRAGMENTS = (
+    "Briefing Dashboard",
+    "Jessie & Her Old Man",
+    "Letters & Numbers",
+    "gravity well",
+    "Straight, the First Time",
+    "Three Economies",
+)
+_FALLBACK_SEND_DESCRIPTION = (
+    "Text one of the approved Mount Olympus links to the "
+    "person on this call. The recipient is pinned in code "
+    "to the number they are on — you cannot choose or "
+    "change it, and the tool accepts no recipient from "
+    "you. Whether a text may go out was settled in code "
+    "when this call connected: the opt-in verdict stated "
+    "in your instructions for this call governs, and the "
+    "tool sends under that verdict with no second check. "
+    "It can only send the links in the 'link' list for "
+    "this call. The result is the truth: only if it says "
+    "the text was sent may you say so. If it says the "
+    "number is not on the opt-in list, no text went out - "
+    "run the not-opted-in link flow: offer to text the "
+    "opt-in form link (that one text is allowed), and if "
+    "they would rather not, explain the email opt-in and "
+    "offer to take a message instead."
+)
+
+
+def _non_owner_send_description(description):
+    """The send_link_text description with Steve's-command
+    links removed: the enum loses the six keys, and the prose
+    list loses their clauses, so the shelf a non-Steve caller
+    is shown is the whole shelf they can ever reach. Verified
+    after the edit: if any protected fragment survives (the
+    prose was reworded under us), the nameless fallback
+    description is used instead — fail closed, never leak a
+    name because a clause drifted."""
+    out = description
+    for clause in _OWNER_ONLY_DESCRIPTION_CLAUSES:
+        out = out.replace(clause, "")
+    if any(fragment in out for fragment in _OWNER_ONLY_DESCRIPTION_FRAGMENTS):
+        return _FALLBACK_SEND_DESCRIPTION
+    return out
+
+
+def tool_definitions_for(owner):
+    """TOOL_DEFINITIONS as offered on one call (Dec 30, 2026,
+    brain 2026-12-30.1) — the link-tier mirror of the .1
+    Google-tool filter in brain._offered_tools. Steve gets
+    the canonical list, untouched. Every other caller gets a
+    copy whose send_link_text definition omits the six
+    STEVE_ONLY_LINKS keys from its enum and their names from
+    its prose: what the model can enumerate on that call is
+    what that caller may actually have. The dispatch gate in
+    send_link_text stands regardless — this filter is the
+    offer layer, the gate is the lock."""
+    if owner:
+        return TOOL_DEFINITIONS
+    offered = []
+    for definition in TOOL_DEFINITIONS:
+        if definition.get("name") != "send_link_text":
+            offered.append(definition)
+            continue
+        filtered = copy.deepcopy(definition)
+        enum = filtered["input_schema"]["properties"]["link"]["enum"]
+        filtered["input_schema"]["properties"]["link"]["enum"] = [
+            key for key in enum if key not in STEVE_ONLY_LINKS
+        ]
+        filtered["description"] = _non_owner_send_description(
+            filtered["description"]
+        )
+        offered.append(filtered)
+    return offered
+
+
 def execute_send(session, tool_input):
     """Tool entry point: returns a JSON string for the tool_result.
 
@@ -1401,6 +1573,13 @@ def execute_send(session, tool_input):
     form goes out under it, because the form is the permission
     slip itself. A missing verdict still refuses everything:
     without setup there is no pinned recipient to send to.
+
+    The requester for the Steve's-command gate (Dec 30, 2026,
+    brain 2026-12-30.1) is the same pinned number: on a call,
+    the person asking for a send IS the other party the
+    verdict names — the model cannot name a different
+    requester any more than it can name a different recipient.
+    It is threaded into send_link_text as `requester`.
     """
     tool_input = tool_input or {}
     link = (tool_input.get("link") or "").strip()
@@ -1453,6 +1632,7 @@ def execute_send(session, tool_input):
         link,
         verdict=verdict,
         session_key=getattr(session, "call_sid", None),
+        requester=verdict.get("number", ""),
     )
     if result.get("already_sent"):
         result["note"] = (
