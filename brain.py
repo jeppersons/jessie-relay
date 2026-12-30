@@ -187,7 +187,10 @@ def _owner_phrase():
 # their opening words rather than under the primary's
 # strict rules (Steve's design — see _phrase_matches_catch);
 # brain 2026-12-30.4 loosens the catch to its first three
-# key tokens in order plus four key tokens matched overall.
+# key tokens in order plus four key tokens matched overall;
+# brain 2026-12-30.5 folds expanded contractions in the
+# tokenizer (see _phrase_tokens), so a phrase stored with a
+# contraction also matches its spelled-out rendition.
 # The primary phrase and the keypad PIN are the strict
 # factors, and the slots are for the moments when a full
 # recitation isn't practical. An unset slot simply never
@@ -232,18 +235,74 @@ def _owner_pin_configured():
     return bool(os.environ.get("OWNER_PIN_HASH", "").strip())
 
 
+# Contraction folds (brain 2026-12-30.5): adjacent token
+# pairs the recognizer may spell out, folded back to the
+# single contraction token the apostrophe repair produces
+# from the stored form. The table is deliberately small —
+# the common negations and have/are forms — and a pair not
+# listed here is left exactly as heard.
+_PHRASE_CONTRACTION_FOLDS = {
+    ("do", "not"): "dont",
+    ("does", "not"): "doesnt",
+    ("did", "not"): "didnt",
+    ("can", "not"): "cant",
+    ("could", "not"): "couldnt",
+    ("would", "not"): "wouldnt",
+    ("should", "not"): "shouldnt",
+    ("will", "not"): "wont",
+    ("is", "not"): "isnt",
+    ("are", "not"): "arent",
+    ("was", "not"): "wasnt",
+    ("were", "not"): "werent",
+    ("we", "have"): "weve",
+    ("i", "have"): "ive",
+    ("you", "have"): "youve",
+    ("it", "is"): "its",
+    ("that", "is"): "thats",
+    ("we", "are"): "were",
+    ("you", "are"): "youre",
+}
+
+
+def _fold_phrase_tokens(tokens):
+    """One left-to-right pass folding known adjacent pairs
+    (see _PHRASE_CONTRACTION_FOLDS) into their contraction
+    token. A token consumed by a pair cannot start another
+    pair, so folds never chain or overlap."""
+    folded = []
+    i = 0
+    while i < len(tokens):
+        pair = (tokens[i], tokens[i + 1]) if i + 1 < len(tokens) else None
+        if pair in _PHRASE_CONTRACTION_FOLDS:
+            folded.append(_PHRASE_CONTRACTION_FOLDS[pair])
+            i += 2
+        else:
+            folded.append(tokens[i])
+            i += 1
+    return folded
+
+
 def _phrase_tokens(text):
     """Speech-recognition-tolerant token form: lowercase,
     punctuation stripped, whitespace split. Apostrophes
     vanish outright — a contraction joins into one token —
     so "Don't" and "dont" land on the same token, as they
     should: the check must survive the transcription layer,
-    not grade its punctuation."""
+    not grade its punctuation. Since brain 2026-12-30.5 the
+    token stream is then folded (see
+    _PHRASE_CONTRACTION_FOLDS): a spelled-out expansion the
+    recognizer returns instead — "do not" for "don't" —
+    folds back to the same single token, on the stored
+    phrase and the heard turn alike, because this function
+    is the one normalization path both sides pass through.
+    Without the fold, an expansion landing among a catch
+    phrase's first three key tokens broke the opening the
+    .4 catch refuses to loosen."""
     cleaned = "".join(
         ch if ch.isalnum() else ("" if ch in "'\u2019" else " ")
         for ch in (text or "").lower()
     )
-    return cleaned.split()
+    return _fold_phrase_tokens(cleaned.split())
 
 
 def _phrase_matches(heard_text):

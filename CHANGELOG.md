@@ -12,6 +12,53 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-30.5 — contraction folding in the tokenizer
+**December 30, 2026**
+
+- The problem set: brain 2026-12-30.4's own spot-check
+  named the one shape its catch still missed. A stored
+  phrase carries its contraction as a single token — the
+  .3 apostrophe repair sees to that — but the recognizer
+  does not promise to hand the word back that way: it
+  sometimes spells the contraction out as two words.
+  Where the spelled-out form is merely late in the
+  phrase, the catch's skip-over scan steps past the gap;
+  but when the expansion lands among the phrase's first
+  THREE key tokens, the opening itself breaks — and the
+  opening is the part the design refuses to loosen.
+- Steve's direction: fix it in the tokenizer, not in the
+  phrase and not in the catch. The stored phrase and the
+  heard turn pass through one shared normalization;
+  make the two renditions of the same words meet there.
+- The change (brain.py, the phrase tokenizer only):
+  after the existing normalization, the token stream is
+  folded — a small, fixed table of adjacent two-token
+  expansions (the common "not" negations, plus the
+  have/are forms) is replaced by the single contraction
+  token, in one left-to-right pass, on the stored phrase
+  and the heard turn alike. A phrase stored with a
+  contraction now matches its spelled-out rendition, and
+  a phrase stored spelled out matches the contraction —
+  for the catch slots and, through the same tokenizer,
+  for the strict primary, which gains exactly this and
+  nothing looser: a wrong sentence that merely contains
+  a folded pair still fails both matchers, and small
+  talk whose folded token is not a key token still
+  spends no ladder attempt. The .4 catch rule, the
+  attempt accounting, the read-back line, the PIN/DTMF
+  stage and the farewell stand-down are otherwise
+  untouched, and so are the values: every phrase lives
+  only as a Fly secret — no phrase appears in this
+  repository.
+- Version stamp: TWIN_BRAIN.md is now 2026-12-30.5; its
+  text describes the mechanism (the fold, in the
+  challenge bullet) without carrying any value. Deploy
+  note: this build adds no required step — the phrases
+  and PIN already set keep their values and are simply
+  judged under the folded tokenizer.
+
+---
+
 ## Brain 2026-12-30.4 — the catch loosened further, attempt accounting, and the code read-back
 **December 30, 2026**
 

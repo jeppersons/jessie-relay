@@ -63,6 +63,22 @@ No network, no real credentials. Proves:
    heard turn's normalized tokens read back, capped at
    twenty tokens. All phrases here are DUMMY values, as
    in sections 6, 7 and 8.
+10. Contraction folding in the tokenizer (brain
+    2026-12-30.5): the recognizer sometimes spells a
+    contraction out — "do not" for "don't" — and an
+    expansion landing among a catch phrase's first three
+    key tokens broke the .4 catch's opening, the one shape
+    section 9's spot-check left uncovered. The tokenizer
+    now folds a small table of known two-token expansions
+    back to the contraction token, on the stored phrase
+    and the heard turn alike (one shared normalization
+    path), so both renditions of the same words meet.
+    Folding must not widen into false accepts: a wrong
+    phrase that merely contains a folded pair still
+    fails, on the catch and on the primary alike, and
+    small talk whose folded token is not a key token
+    still spends no attempt. All phrases here are DUMMY
+    values, as in sections 6 through 9.
 """
 
 import asyncio
@@ -1706,6 +1722,221 @@ try:
         jb._call_anthropic = _real_call9b
 finally:
     for _k, _v in _acct_env.items():
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
+
+# 10. Contraction folding (Dec 30, 2026, brain
+# 2026-12-30.5) ------------------------------------------------
+# The .4 spot-check named the one shape the loosened catch
+# still missed: a contraction the recognizer spells out as
+# two words — "do not" for the stored "don't" — landing
+# among a slot phrase's first THREE key tokens, where the
+# opening may not be loosened. Steve's fix: fold the
+# expansion in the tokenizer, the one normalization path
+# the stored phrase and the heard turn both pass through,
+# so the two renditions of the same words meet before any
+# matcher sees them. All phrases below are DUMMY values
+# injected through the environment, as in sections 6–9.
+_DUMMY_FOLD_SLOT = "don't look back now the road is ours"
+_DUMMY_FOLD_SLOT_THIRD = "look back don't turn around now"
+_DUMMY_FOLD_SLOT_LATE = "alpha bravo charlie delta don't stop now"
+_DUMMY_FOLD_STORED_EXPANDED = "do not look back now the road is ours"
+_fold_env = {_k: os.environ.get(_k) for _k in _SLOT_KEYS}
+try:
+    # (f) The fold table itself: every listed pair folds,
+    # and the table is exactly the commissioned size.
+    check(
+        "fold: the fold table holds exactly the commissioned pairs",
+        len(brain_mod._PHRASE_CONTRACTION_FOLDS) == 19,
+    )
+    for _pair, _folded in sorted(
+        brain_mod._PHRASE_CONTRACTION_FOLDS.items()
+    ):
+        check(
+            f"fold: '{_pair[0]} {_pair[1]}' folds to '{_folded}'",
+            brain_mod._phrase_tokens(f"{_pair[0]} {_pair[1]}")
+            == [_folded],
+        )
+    check(
+        "fold: an unlisted pair is left exactly as heard",
+        brain_mod._phrase_tokens("do nothing") == ["do", "nothing"],
+    )
+    check(
+        "fold: repeated expansions each fold",
+        brain_mod._phrase_tokens("do not do not") == ["dont", "dont"],
+    )
+    check(
+        "fold: a consumed token cannot start another pair",
+        brain_mod._phrase_tokens("it is not over")
+        == ["its", "not", "over"],
+    )
+    check(
+        "fold: case and punctuation fold the same",
+        brain_mod._phrase_tokens("Do NOT!") == ["dont"],
+    )
+
+    # (a) The shape .4 missed: a slot phrase whose
+    # contraction is among its first three key tokens,
+    # heard spelled out at the same position.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_FOLD_SLOT)
+    check(
+        "fold: slot matches its stored contraction verbatim",
+        brain_mod._phrase_matches(_DUMMY_FOLD_SLOT),
+    )
+    check(
+        "fold: slot matches the expansion at the first key token",
+        brain_mod._phrase_matches(
+            "do not look back now the road is ours"
+        ),
+    )
+    check(
+        "fold: slot still matches the ASR-joined form",
+        brain_mod._phrase_matches("dont look back now the road is ours"),
+    )
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_FOLD_SLOT_THIRD)
+    check(
+        "fold: slot matches the expansion at the third key token",
+        brain_mod._phrase_matches("look back do not turn around now"),
+    )
+
+    # (b) The reverse direction: the stored phrase is the
+    # expanded form, the caller contracts it.
+    _set_phrase_slots(
+        OWNER_CHALLENGE_PHRASE_2=_DUMMY_FOLD_STORED_EXPANDED
+    )
+    check(
+        "fold: stored-expanded slot matches the heard contraction",
+        brain_mod._phrase_matches("don't look back now the road is ours"),
+    )
+    check(
+        "fold: stored-expanded slot matches the ASR-joined form",
+        brain_mod._phrase_matches("dont look back now the road is ours"),
+    )
+
+    # (c) An expansion later in the phrase folds too.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_FOLD_SLOT_LATE)
+    check(
+        "fold: slot matches an expansion past the opening",
+        brain_mod._phrase_matches(
+            "alpha bravo charlie delta do not stop now"
+        ),
+    )
+
+    # The primary shares the tokenizer, so the strict
+    # factor gains the same meeting-in-the-middle — and
+    # nothing looser.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE=_DUMMY_CONTRACTION)
+    check(
+        "fold: primary matches its expanded rendition exactly",
+        brain_mod._phrase_matches("do not stop believin now hold on"),
+    )
+
+    # (d) Folding is not a wider door: a wrong phrase that
+    # merely contains a folded pair still fails, on the
+    # catch and on the primary alike.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_FOLD_SLOT)
+    check(
+        "fold: a bare folded pair does not open the catch",
+        not brain_mod._phrase_matches("do not go"),
+    )
+    check(
+        "fold: small talk carrying a folded pair does not open the catch",
+        not brain_mod._phrase_matches(
+            "do not worry about the weather today"
+        ),
+    )
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE=_DUMMY_CONTRACTION)
+    check(
+        "fold: a wrong sentence carrying a folded pair fails the primary",
+        not brain_mod._phrase_matches(
+            "do not go gentle into that good night"
+        ),
+    )
+
+    # (e) Attempt accounting under the fold: small talk
+    # whose folded token is not a key token of any armed
+    # phrase still spends nothing.
+    _set_phrase_slots(
+        OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE,
+        OWNER_CHALLENGE_PHRASE_2=_DUMMY_FOLD_SLOT,
+    )
+    check(
+        "fold: folded small talk (we have) is not an attempt",
+        not brain_mod._phrase_attempt_made(
+            "we have rain coming this weekend"
+        ),
+    )
+    check(
+        "fold: folded small talk (it is) is not an attempt",
+        not brain_mod._phrase_attempt_made("it is a nice day out"),
+    )
+    check(
+        "fold: plain small talk is still not an attempt",
+        not brain_mod._phrase_attempt_made("purple monkey dishwasher"),
+    )
+
+    # (e) End to end: that small talk reaches the model
+    # with the ladder armed and leaves the count untouched.
+    _set_phrase_slots(
+        OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE,
+        OWNER_PIN_HASH=brain_mod.hash_owner_pin(_DUMMY_PIN),
+    )
+    _real_exec10 = google_tools.execute_tool
+    google_tools.execute_tool = _recording_execute6
+    _real_call10 = jb._call_anthropic
+    jb._call_anthropic = _plain_model6
+    try:
+        _s10 = _gate_session(_STEVE)
+        jb._dispatch_tool(_s10, "list_upcoming_events", {})
+        _rc10 = asyncio.run(
+            jb.reply(_s10, "we have rain coming this weekend")
+        )
+        check(
+            "fold: folded small talk gets the model, not a failure line",
+            "Here is what I found." in _rc10
+            and "didn't match" not in _rc10,
+        )
+        check(
+            "fold: folded small talk leaves the attempt count untouched",
+            _s10.owner_challenge.get("attempts") == 0,
+        )
+    finally:
+        google_tools.execute_tool = _real_exec10
+        jb._call_anthropic = _real_call10
+
+    # (a) End to end: a slot-alone deployment arms the
+    # ladder, and the expansion spoken through reply()
+    # verifies the call — the live shape .4 could not open.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE_2=_DUMMY_FOLD_SLOT)
+    _real_exec10b = google_tools.execute_tool
+    google_tools.execute_tool = _recording_execute6
+    _real_call10b = jb._call_anthropic
+    jb._call_anthropic = _plain_model6
+    try:
+        _s10b = _gate_session(_STEVE)
+        _r = json.loads(
+            jb._dispatch_tool(_s10b, "list_upcoming_events", {})
+        )
+        check(
+            "fold: slot-alone dispatch requires verification",
+            _r.get("error") == "owner_verification_required",
+        )
+        asyncio.run(
+            jb.reply(
+                _s10b, "do not look back now the road is ours"
+            )
+        )
+        check(
+            "fold: the expansion verifies the call end to end",
+            _s10b.owner_verified is True,
+        )
+    finally:
+        google_tools.execute_tool = _real_exec10b
+        jb._call_anthropic = _real_call10b
+finally:
+    for _k, _v in _fold_env.items():
         if _v is None:
             os.environ.pop(_k, None)
         else:

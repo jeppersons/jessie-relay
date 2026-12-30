@@ -208,7 +208,10 @@ Proves:
     in test_tools.py section 8; brain 2026-12-30.4 bumps the
     pin to 2026-12-30.4; nothing else in this file changes for
     the loosened catch, attempt accounting or the code
-    read-back — they are proven in test_tools.py section 9).
+    read-back — they are proven in test_tools.py section 9;
+    brain 2026-12-30.5 bumps the pin to 2026-12-30.5;
+    nothing else in this file changes for the contraction
+    folding — it is proven in test_tools.py section 10).
 """
 
 import json
@@ -761,7 +764,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2026-12-30.4",
+        "INSTRUCTION VERSION: 2026-12-30.5",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
