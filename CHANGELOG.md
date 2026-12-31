@@ -12,6 +12,51 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2026-12-31.1 — the spoken PIN switch
+**December 31, 2026**
+
+- The problem set: the owner-challenge ladder offered
+  the keypad only two ways — the phrase attempts ran
+  out, or the caller started keying unasked. A caller
+  who asked for the PIN in words — Steve, on the
+  Dec 31 proof calls, with "can I give you the PIN
+  number instead?" — got neither: the turn was no
+  phrase attempt and no keypress, so it fell through
+  to the model, which improvised "try again or I can
+  take a message" and left him talking to the wrong
+  layer. There was no code path from asking to keying.
+- Steve's direction: let the caller simply ask, at the
+  phrase step, to supply the PIN instead, and have
+  the ladder itself step into the PIN session and say
+  so — in code, not in the prompt.
+- The change (brain.py, the owner-challenge ladder
+  only): in _challenge_pre_reply, after the keypad-turn
+  and farewell checks and before any phrase matching
+  or attempt accounting, a spoken request is detected
+  on the shared token normalization — a turn whose
+  tokens name the PIN or the keypad (the new
+  _spoken_pin_request). When a PIN is configured, the
+  ladder flips to the PIN stage in exactly the state
+  the phrase-exhaustion flip leaves (stage set, fresh
+  attempt budget, keypad offered, digit buffer
+  empty), spends no attempt on either stage, and
+  answers with the flip's own keypad invitation. With
+  no PIN configured the ask falls through to the
+  existing handling untouched. Nothing else moves:
+  phrase matching, the contraction fold, the
+  read-back, DTMF judging, the wallet caps and the
+  link gates are untouched, and no value — phrase or
+  PIN — appears in this repository.
+- Version stamp: TWIN_BRAIN.md is now 2026-12-31.1;
+  its text describes the mechanism (the switch, in
+  the challenge bullet) without carrying any value.
+  Deploy note: this build adds no required step —
+  the phrases and PIN already set keep their values;
+  the ladder simply gains the spoken door into the
+  PIN session.
+
+---
+
 ## Brain 2026-12-30.5 — contraction folding in the tokenizer
 **December 30, 2026**
 

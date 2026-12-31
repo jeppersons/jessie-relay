@@ -167,6 +167,19 @@ def _caller_is_owner(session):
 # one sharing a key token with an armed phrase — spends an
 # attempt at all (see _phrase_attempt_made); conversation
 # while the ladder is armed costs nothing.
+#
+# Brain 2026-12-31.1 adds the spoken switch (Steve's
+# design, Dec 31, 2026): while the ladder sits at the
+# phrase stage, the caller may ask for the keypad in
+# words — a turn whose tokens name the PIN or the keypad
+# (see _spoken_pin_request) — and the ladder itself
+# steps over to the PIN stage, in the same state the
+# phrase-exhaustion flip leaves, spending no attempt on
+# either stage. Before .1 that ask fell through to the
+# model, which improvised around it, and a live call
+# showed the gap: there was no code path from asking to
+# keying. The switch is code, so the ask is answered the
+# same way every time.
 OWNER_CHALLENGE_MAX_PHRASE_ATTEMPTS = 3
 OWNER_CHALLENGE_MAX_PIN_ATTEMPTS = 2
 _PHRASE_ATTEMPT_MAX_WORDS = 14
@@ -349,6 +362,22 @@ def _phrase_attempt_made(heard_text):
         if any(tok in heard for tok in key):
             return True
     return False
+
+
+def _spoken_pin_request(text):
+    """True when the caller is asking for the keypad in
+    words (brain 2026-12-31.1, Steve's design): one of
+    the turn's normalized tokens is "pin" or "keypad" —
+    the shapes a person actually uses ("can I give you
+    the PIN number instead", "I want to use the keypad").
+    Token-based, on the shared normalization, so a word
+    that merely contains the letters — a caller spinning
+    a story about a pinto — is not a request. The
+    detector is deliberately this small: while the
+    ladder is armed at the phrase stage, naming the PIN
+    or the keypad IS the ask."""
+    tokens = _phrase_tokens(text)
+    return "pin" in tokens or "keypad" in tokens
 
 
 def _phrase_matches_one(heard, expected):
@@ -1189,6 +1218,35 @@ class JessieBrain:
             # the ordinary farewell path runs.
             session.owner_challenge = None
             return None
+        if (
+            ch.get("stage") == "phrase"
+            and _owner_pin_configured()
+            and _spoken_pin_request(caller_text)
+        ):
+            # The spoken switch (brain 2026-12-31.1): the
+            # caller asks for the keypad in words, and the
+            # ladder — not the model — steps over to the
+            # PIN stage, in exactly the state the
+            # phrase-exhaustion flip leaves (see
+            # _challenge_failure_line), spending no attempt
+            # on either stage. The spoken line carries the
+            # flip's own invitation, so entering the PIN
+            # session sounds the same however it was
+            # reached. With no PIN configured there is
+            # nothing to switch to: the turn falls through
+            # to the phrase handling below, untouched.
+            ch["stage"] = "pin"
+            ch["attempts"] = 0
+            ch["pin_offered"] = True
+            ch["pin_digits"] = ""
+            return {
+                "reply": (
+                    "Of course — key it in instead: enter "
+                    "your PIN on the keypad, four to six "
+                    "digits, and I'll check it here."
+                ),
+                "history_text": caller_text,
+            }
         if _phrase_configured():
             if _phrase_matches(caller_text):
                 return {

@@ -79,6 +79,19 @@ No network, no real credentials. Proves:
     small talk whose folded token is not a key token
     still spends no attempt. All phrases here are DUMMY
     values, as in sections 6 through 9.
+11. The spoken PIN switch (brain 2026-12-31.1): while
+    the ladder sits at the phrase stage, the caller may
+    ask for the keypad in words — a turn whose normalized
+    tokens name the PIN or the keypad — and the ladder
+    itself steps over to the PIN stage, in the state the
+    phrase-exhaustion flip leaves, spending no attempt.
+    Before .1 that ask fell through to the model, which
+    improvised around it. The switch is code: the ask
+    flips the stage, keyed digits after it are judged as
+    a PIN entry, with no PIN configured the ask falls
+    through untouched, and conversation naming neither
+    token is unaffected. All phrases and the PIN here
+    are DUMMY values, as in sections 6 through 10.
 """
 
 import asyncio
@@ -1937,6 +1950,194 @@ try:
         jb._call_anthropic = _real_call10b
 finally:
     for _k, _v in _fold_env.items():
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
+
+# 11. The spoken PIN switch (Dec 31, 2026, brain
+# 2026-12-31.1) ------------------------------------------
+# Steve's design, from the Dec 31 live calls: the ladder
+# offered the keypad only after the phrase attempts ran
+# out, or the moment a digit was keyed — but a caller who
+# ASKED for the PIN in words ("can I give you the PIN
+# number instead?") got neither: the turn fell through
+# to the model, which improvised "try again or I can
+# take a message", and no code path led from the ask to
+# the keypad. The switch is that path, in code: at the
+# phrase stage, a turn naming the PIN or the keypad
+# flips the ladder to the PIN stage in the flip's own
+# state, spending no attempt. All values below are the
+# DUMMY phrase and PIN of sections 6–10, injected
+# through the environment; no real value appears here.
+_SWITCH_ASK = "Can I give you the PIN number instead?"
+_switch_env = {_k: os.environ.get(_k) for _k in _SLOT_KEYS}
+_real_exec11 = google_tools.execute_tool
+google_tools.execute_tool = _recording_execute6
+_real_call11 = jb._call_anthropic
+jb._call_anthropic = _plain_model6
+try:
+    _set_phrase_slots(
+        OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE,
+        OWNER_PIN_HASH=brain_mod.hash_owner_pin(_DUMMY_PIN),
+    )
+
+    # The detector itself: token-based, on the shared
+    # normalization.
+    check(
+        "pin switch: the ask names the PIN",
+        brain_mod._spoken_pin_request(_SWITCH_ASK),
+    )
+    check(
+        "pin switch: Steve's other live shape names the PIN",
+        brain_mod._spoken_pin_request("I want to use the pin number"),
+    )
+    check(
+        "pin switch: naming the keypad is the ask too",
+        brain_mod._spoken_pin_request("let me use the keypad instead"),
+    )
+    check(
+        "pin switch: case and punctuation do not hide the ask",
+        brain_mod._spoken_pin_request("The PIN, please!"),
+    )
+    check(
+        "pin switch: plain conversation is not the ask",
+        not brain_mod._spoken_pin_request("the weather is nice today"),
+    )
+    check(
+        "pin switch: words merely containing the letters are not the ask",
+        not brain_mod._spoken_pin_request(
+            "my pinto is spinning tales again"
+        ),
+    )
+
+    # (a) The switch, end to end: armed at the phrase
+    # stage, the ask flips the ladder and speaks the
+    # keypad invitation, spending nothing.
+    _s11 = _gate_session(_STEVE)
+    jb._dispatch_tool(_s11, "list_upcoming_events", {})
+    _rsw = asyncio.run(jb.reply(_s11, _SWITCH_ASK))
+    check(
+        "pin switch: the ask is answered with the keypad invitation",
+        "key it in instead" in _rsw and "four to six digits" in _rsw,
+    )
+    check(
+        "pin switch: the ladder is in the PIN stage",
+        _s11.owner_challenge.get("stage") == "pin",
+    )
+    check(
+        "pin switch: the keypad stands offered",
+        _s11.owner_challenge.get("pin_offered") is True,
+    )
+    check(
+        "pin switch: no digits are buffered yet",
+        _s11.owner_challenge.get("pin_digits") == "",
+    )
+    check(
+        "pin switch: the switch spent no attempt",
+        _s11.owner_challenge.get("attempts") == 0,
+    )
+    check(
+        "pin switch: the call is not verified yet",
+        _s11.owner_verified is False,
+    )
+
+    # The switch also resets a ladder part-spent: one
+    # judged phrase failure, then the ask — the PIN
+    # stage starts with its own full budget, as the
+    # phrase-exhaustion flip leaves it.
+    _s11b = _gate_session(_STEVE)
+    jb._dispatch_tool(_s11b, "list_upcoming_events", {})
+    asyncio.run(jb.reply(_s11b, "alpha weather is nice"))
+    check(
+        "pin switch: a judged failure still spends its attempt first",
+        _s11b.owner_challenge.get("attempts") == 1,
+    )
+    asyncio.run(jb.reply(_s11b, _SWITCH_ASK))
+    check(
+        "pin switch: the switch resets the attempt counter",
+        _s11b.owner_challenge.get("attempts") == 0
+        and _s11b.owner_challenge.get("stage") == "pin",
+    )
+
+    # (b) After the switch, the keyed dummy PIN verifies
+    # the call through the ordinary PIN check.
+    for _d in _DUMMY_PIN:
+        asyncio.run(jb.reply(_s11, f"(pressed {_d})"))
+    check(
+        "pin switch: the keyed PIN verifies after the switch",
+        _s11.owner_verified is True,
+    )
+
+    # (c) After the switch, wrong keyed entries take the
+    # PIN verdict path and exhaust the PIN budget.
+    _s11c = _gate_session(_STEVE)
+    jb._dispatch_tool(_s11c, "list_upcoming_events", {})
+    asyncio.run(jb.reply(_s11c, _SWITCH_ASK))
+    for _pin_try in ("111111", "222222"):
+        for _d in _pin_try:
+            asyncio.run(jb.reply(_s11c, f"(pressed {_d})"))
+    check(
+        "pin switch: wrong entries after the switch fail the ladder",
+        (_s11c.owner_challenge or {}).get("failed") is True,
+    )
+
+    # (d) No PIN configured: the ask falls through
+    # untouched — no switch, no invitation, no attempt;
+    # the turn is the model's, exactly as before .1.
+    _set_phrase_slots(OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE)
+    _s11d = _gate_session(_STEVE)
+    jb._dispatch_tool(_s11d, "list_upcoming_events", {})
+    _rnd = asyncio.run(jb.reply(_s11d, _SWITCH_ASK))
+    check(
+        "pin switch: unconfigured, the ask gets the model, not the invitation",
+        "Here is what I found." in _rnd
+        and "key it in instead" not in _rnd,
+    )
+    check(
+        "pin switch: unconfigured, the ladder stays at the phrase stage",
+        _s11d.owner_challenge.get("stage") == "phrase",
+    )
+    check(
+        "pin switch: unconfigured, no attempt is spent",
+        _s11d.owner_challenge.get("attempts") == 0,
+    )
+
+    # (e) Ordinary conversation while armed is
+    # unaffected, and the phrase still opens outright.
+    _set_phrase_slots(
+        OWNER_CHALLENGE_PHRASE=_DUMMY_PHRASE,
+        OWNER_PIN_HASH=brain_mod.hash_owner_pin(_DUMMY_PIN),
+    )
+    _s11e = _gate_session(_STEVE)
+    jb._dispatch_tool(_s11e, "list_upcoming_events", {})
+    _rne = asyncio.run(jb.reply(_s11e, "we have rain coming this weekend"))
+    check(
+        "pin switch: ordinary talk still reaches the model",
+        "Here is what I found." in _rne,
+    )
+    check(
+        "pin switch: ordinary talk leaves the ladder untouched",
+        _s11e.owner_challenge.get("stage") == "phrase"
+        and _s11e.owner_challenge.get("attempts") == 0,
+    )
+    asyncio.run(jb.reply(_s11e, _DUMMY_PHRASE))
+    check(
+        "pin switch: the correct phrase still verifies outright",
+        _s11e.owner_verified is True,
+    )
+
+    # The switch is the owner's: a non-Steve session has
+    # no ladder for the ask to move.
+    _s11f = _gate_session(_SHAWNA)
+    check(
+        "pin switch: a non-Steve caller's ask is never consumed",
+        jb._challenge_pre_reply(_s11f, _SWITCH_ASK) is None,
+    )
+finally:
+    google_tools.execute_tool = _real_exec11
+    jb._call_anthropic = _real_call11
+    for _k, _v in _switch_env.items():
         if _v is None:
             os.environ.pop(_k, None)
         else:
