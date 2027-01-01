@@ -12,6 +12,69 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2027-01-01.2 — the keypad goes live: DTMF detection on
+**January 1, 2027**
+
+- The problem set: the Jan 1, 2027 proof calls after the
+  2027-01-01.1 deploy. Call 1: the twin took a message;
+  the PIN path never fired. Call 2: the spoken PIN switch
+  (brain 2026-12-31.1) worked — she spoke the keypad
+  invitation — but the keyed digits never registered.
+  The diagnosis (your_files/dtmf-diagnosis-2027-01-01.md)
+  found the break outside the brain entirely: the
+  `<ConversationRelay>` TwiML has never carried
+  `dtmfDetection="true"`, and Twilio's default for that
+  attribute is false — with detection off, Twilio sends
+  no `dtmf` WebSocket messages at all, so the relay's
+  DTMF handler was unreachable on live calls. The legacy
+  app.py TwiML had the same omission: keypad entry has
+  never worked live under either entrypoint. Every test
+  passed anyway, because the simulated-client tests
+  inject the `dtmf` frame themselves — they prove the
+  leg downstream of Twilio, never the attribute that
+  makes Twilio send the frames.
+- The change (tac_app.py only, the TwiML layer — the
+  same layer as the greeting, per the bookmarked rule):
+  the channel's default TwiML options now set
+  `dtmf_detection=True`, so every TAC-built
+  `<ConversationRelay>` carries `dtmfDetection="true"`,
+  and `report_input_during_agent_speech="dtmf"`, so a
+  keypress that lands while she is still speaking the
+  invitation is reported too (Twilio's default, none
+  since May 2025, withholds DTMF events during agent
+  speech; speech reporting is unchanged). The outbound
+  hand-built TwiML (`_relay_twiml`) carries the literal
+  `dtmfDetection="true"` attribute as well. Nothing in
+  the brain changes: the `(pressed N)` turn contract,
+  the gate ladder, the link lists and the wallet caps
+  are all exactly as 2027-01-01.1 left them — the relay
+  is taught to deliver what the brain already listens
+  for.
+- New coverage (test_tac_dtmf.py): the served /voice
+  TwiML is asserted to carry `dtmfDetection="true"`
+  (Steve's number and a stranger's), the outbound TwiML
+  likewise; and a full keypad sequence is driven over
+  the socket at an armed PIN stage with a synthetic
+  test PIN — the brain receives `(pressed N)` turns in
+  order, the buffer accumulates prefix by prefix, and
+  the final digit verifies the call. The full battery
+  is unchanged against baseline apart from the new
+  file passing (12 pass / 4 pre-existing fails, as
+  before).
+- Still open, deliberately untouched: on call 2 the
+  first keypress appeared to hang the call up. No code
+  path a keypress can touch ends a call (TAC catches
+  handler exceptions; the brain's DTMF path sets no
+  end state), and with detection off the tone never
+  left the handset's audio — the diagnosis leaves it
+  an open handset-side question, to be settled by the
+  post-deploy proof call and the Fly logs. app.py is
+  likewise untouched (it is not in the Docker image);
+  a rollback that restores it must add the same
+  attribute to its TwiML first.
+
+---
+
 ## Brain 2027-01-01.1 — the NBN newscast joins the table, on Steve's command
 **January 1, 2027**
 

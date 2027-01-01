@@ -792,7 +792,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2027-01-01.1",
+        "INSTRUCTION VERSION: 2027-01-01.2",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",

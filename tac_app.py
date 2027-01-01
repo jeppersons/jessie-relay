@@ -279,7 +279,17 @@ async def _on_dtmf(event):
     """Mirror app.py's DTMF handling: the keypress becomes a brain
     turn ('(pressed N)') and the reply is spoken. TAC delivers DTMF
     through this handler instead of the prompt path, so the reply
-    goes back through send_response explicitly."""
+    goes back through send_response explicitly.
+
+    This handler only ever fires because the TwiML carries
+    dtmfDetection="true" (the channel defaults below, brain
+    2027-01-01.2): the attribute defaults to false at Twilio, and
+    without it Twilio sends no dtmf messages at all — the state
+    this service ran in from the keypad PIN's first build (Dec 30,
+    2026) until the Jan 1, 2027 proof calls exposed it. The
+    simulated-client tests inject dtmf frames themselves, so they
+    passed the whole time; test_tac_dtmf.py now pins the served
+    TwiML as well."""
     if event.session is None or event.conversation_id is None:
         return
     bs = _brain_session_for(event.session)
@@ -463,6 +473,11 @@ def _relay_twiml(host, greeting):
         "  <Connect>\n"
         f"    <ConversationRelay url=\"wss://{host}/ws\" "
         f"welcomeGreeting={quoteattr(greeting)} "
+        # dtmfDetection="true" (brain 2027-01-01.2): without it
+        # Twilio sends no dtmf messages and the keypad PIN can
+        # never reach the brain — see _on_dtmf. The inbound side
+        # gets the same attribute from the channel defaults.
+        'dtmfDetection="true" '
         f'ttsProvider="{TTS_PROVIDER}" voice="{TTS_VOICE}">'
         "\n"
         "    </ConversationRelay>\n"
@@ -655,6 +670,27 @@ voice_channel = VoiceChannel(
             welcome_greeting=WELCOME,
             tts_provider=TTS_PROVIDER,
             voice=TTS_VOICE,
+            # Keypad delivery (brain 2027-01-01.2, after the
+            # Jan 1, 2027 proof calls: the spoken PIN switch
+            # fired, the keyed digits never arrived). Twilio
+            # only sends dtmf WebSocket messages when the
+            # <ConversationRelay> element asks for them —
+            # dtmfDetection defaults to false — and no layer
+            # had ever set it, under TAC or under app.py
+            # before it, so _on_dtmf below was unreachable
+            # on live calls while every simulated-client test
+            # passed. dtmf_detection=True emits the attribute
+            # on every TAC-built TwiML; the per-call greeting
+            # customizer overlays only the fields it sets, so
+            # this survives it. report_input_during_agent_
+            # speech="dtmf": Twilio's default (none, since
+            # May 2025) also withholds DTMF events that occur
+            # while she is speaking, and keying naturally
+            # overlaps the tail of her invitation line; this
+            # reports keypad events during speech while
+            # leaving speech reporting exactly as it is.
+            dtmf_detection=True,
+            report_input_during_agent_speech="dtmf",
         )
     ),
 )
