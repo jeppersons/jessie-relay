@@ -244,6 +244,24 @@ call is filtered the same way (tool_definitions_for): a
 non-Steve caller is never shown the six in the send tool's
 list at all. Steve's desk exception is unchanged — it runs
 from his desk, not from this line.
+
+Jan 1, 2027 (brain 2027-01-01.1): LINKS grows to forty-five —
+nbn_session_ahead, the NBN newscast 'The Session Ahead'
+(Jessie's January 1 briefing from the anchor desk — the 2027
+session preview, 242 bills already filed), joins the table.
+The address is the film itself, a file on the project's
+WordPress streaming host
+(https://videos.files.wordpress.com/833Ivvj0/nbn-the-session-ahead-full.mp4);
+the canonical url stays bare and the texted body carries the
+twin's tagged form of the same address, as the Davos PDF's
+body does. Steve directed it into his command set rather
+than the open list: it joins STEVE_ONLY_LINKS below — the
+set is now seven — so send_link_text refuses it for any
+requester but Steve and tool_definitions_for keeps it out
+of every other caller's list, exactly like the six before
+it. OPEN_LINKS is unchanged, still exactly the three.
+TOOL_DEFINITIONS below is updated to match; the consent
+gate is unchanged.
 """
 
 import copy
@@ -740,6 +758,20 @@ LINKS = {
             "Reply STOP to end."
         ),
     },
+    "nbn_session_ahead": {
+        "label": "the NBN newscast 'The Session Ahead'",
+        "url": "https://videos.files.wordpress.com/833Ivvj0/nbn-the-session-ahead-full.mp4",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: The "
+            "Session Ahead - the NBN newscast: Jessie at the "
+            "anchor desk with the January 1 briefing on the "
+            "2027 session - 242 bills already filed, and the "
+            "fights over AI in education, taxes, land and "
+            "water, all from the Legislature's own records. "
+            "https://videos.files.wordpress.com/833Ivvj0/nbn-the-session-ahead-full.mp4?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=nbn_session_ahead "
+            "Reply STOP to end."
+        ),
+    },
 }
 
 
@@ -768,9 +800,11 @@ OPEN_LINKS = {"optin_form", "welcome", "karellen_welcome"}
 
 
 # Steve's command set (Dec 30, 2026, brain 2026-12-30.1): the
-# six links that are Steve's to direct — the comic, the
+# seven links that are Steve's to direct — the comic, the
 # gravity well film, the series page, the dashboard,
-# Karellen's speech, and the Three Economies film. Until this
+# Karellen's speech, the Three Economies film, and (since
+# Jan 1, 2027, brain 2027-01-01.1) the NBN newscast 'The
+# Session Ahead'. Until this
 # build the tier lived only in TWIN_BRAIN.md's wording; the
 # Dec 30 red-team round proved the model could be talked past
 # it (see the module header). Now it lives here: send_link_text
@@ -793,6 +827,7 @@ STEVE_ONLY_LINKS = frozenset(
         "dashboard",
         "karellen_speech",
         "three_economies",
+        "nbn_session_ahead",
     }
 )
 
@@ -1110,7 +1145,7 @@ def send_link_text(
     before.
 
     Steve's command set (Dec 30, 2026, brain 2026-12-30.1): the
-    six STEVE_ONLY_LINKS keys carry a second gate, on the
+    seven STEVE_ONLY_LINKS keys carry a second gate, on the
     REQUESTER — `requester` is the number of the person asking
     for the send, threaded in from the session by execute_send.
     It is NOT `to_number`: the recipient is whoever the text
@@ -1121,7 +1156,7 @@ def send_link_text(
     gets — after the opt-in gate has passed, so the answer a
     non-Steve requester hears is the flat refusal either way.
     Fail closed: no requester (a direct caller outside a
-    session) is not Steve, so the six never leave this line
+    session) is not Steve, so the seven never leave this line
     except on a call where Steve himself is the other party.
     Steve's own desk exception is a different path entirely
     (the main desk's send gate), not this function.
@@ -1360,6 +1395,7 @@ TOOL_DEFINITIONS = [
                         "gravity_well",
                         "karellen_speech",
                         "three_economies",
+                        "nbn_session_ahead",
                     ],
                     "description": "Which approved link to send.",
                 },
@@ -1462,10 +1498,10 @@ TOOL_DEFINITIONS = [
 ]
 
 
-# The send tool's description names four of the six
+# The send tool's description names four of the seven
 # Steve's-command links in its prose list (the dashboard, the
 # series page, the comic, the gravity well film); the other
-# two ride in the enum only. These are the exact clauses the
+# three ride in the enum only. These are the exact clauses the
 # non-owner variant removes. If a future edit rewords the
 # description and a clause no longer matches, the filter
 # falls back to a nameless description rather than risk
@@ -1488,6 +1524,7 @@ _OWNER_ONLY_DESCRIPTION_FRAGMENTS = (
     "gravity well",
     "Straight, the First Time",
     "Three Economies",
+    "The Session Ahead",
 )
 _FALLBACK_SEND_DESCRIPTION = (
     "Text one of the approved Mount Olympus links to the "
@@ -1511,7 +1548,7 @@ _FALLBACK_SEND_DESCRIPTION = (
 
 def _non_owner_send_description(description):
     """The send_link_text description with Steve's-command
-    links removed: the enum loses the six keys, and the prose
+    links removed: the enum loses the seven keys, and the prose
     list loses their clauses, so the shelf a non-Steve caller
     is shown is the whole shelf they can ever reach. Verified
     after the edit: if any protected fragment survives (the
@@ -1531,7 +1568,7 @@ def tool_definitions_for(owner):
     brain 2026-12-30.1) — the link-tier mirror of the .1
     Google-tool filter in brain._offered_tools. Steve gets
     the canonical list, untouched. Every other caller gets a
-    copy whose send_link_text definition omits the six
+    copy whose send_link_text definition omits the seven
     STEVE_ONLY_LINKS keys from its enum and their names from
     its prose: what the model can enumerate on that call is
     what that caller may actually have. The dispatch gate in

@@ -12,6 +12,53 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2027-01-01.1 — the NBN newscast joins the table, on Steve's command
+**January 1, 2027**
+
+- The problem set: on January 1 the project published
+  "The Session Ahead," the NBN newscast — Jessie at the
+  anchor desk with the January 1 briefing on the 2027
+  session: 242 bills already filed, and the fights over
+  AI in education, taxes, land and water, all from the
+  Legislature's own records
+  (https://videos.files.wordpress.com/833Ivvj0/nbn-the-session-ahead-full.mp4)
+  — and the twin had no way to hand it out. A link that
+  is not in her table has no path to a caller's phone;
+  the table is the whole of what she can send.
+- Steve's direction (given on the January 1 call): the
+  newscast joins the table, and NOT the open list. The
+  open list is unchanged — the opt-in form, Welcome
+  Aboard, and Welcome from Karellen remain the only
+  links textable without an opt-in. The new link goes
+  into Steve's command set instead: it joins the comic,
+  the gravity well film, the series page, the
+  dashboard, Karellen's speech, and the Three Economies
+  film as a Steve-directed exception link, and the
+  exception set grows from six to seven. Since brain
+  2026-12-30.1 the set also stands in code
+  (STEVE_ONLY_LINKS), so for callers the new link is
+  refused at dispatch for any requester but Steve and
+  hidden from every other caller's tool list, exactly
+  like the six before it; the desk exception itself is
+  unchanged — Steve's word, run from the main desk.
+- The change: `texting.LINKS` grows from forty-four to
+  forty-five (`nbn_session_ahead`), the `send_link_text`
+  tool enum matches the table key for key,
+  `STEVE_ONLY_LINKS` grows from six to seven,
+  `OPEN_LINKS` is untouched, TWIN_BRAIN's spoken list,
+  spoken addresses, and exception wording move with
+  the table, and the instruction version stamp reads
+  2027-01-01.1. The link's canonical address is the
+  film file itself on the project's WordPress streaming
+  host, bare in the table; the texted body carries the
+  twin's tagged form of the same address, as the Davos
+  PDF's body does.
+- The tier map as it now stands: three open links,
+  seven on Steve's command, thirty-five behind the
+  opt-in — forty-five in all.
+
+---
+
 ## Brain 2026-12-31.1 — the spoken PIN switch
 **December 31, 2026**
 

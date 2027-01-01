@@ -2436,7 +2436,7 @@ class JessieBrain:
         if a call is attempted. The send tool is filtered the
         same way one build later (brain 2026-12-30.1): its
         link list is per-caller, and a non-Steve caller is
-        never shown Steve's six command links (see
+        never shown Steve's seven command links (see
         texting.tool_definitions_for) — and send_link_text
         refuses them at dispatch regardless. Every other tool
         is offered to every caller exactly as before."""
