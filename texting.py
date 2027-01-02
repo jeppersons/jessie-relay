@@ -262,6 +262,17 @@ of every other caller's list, exactly like the six before
 it. OPEN_LINKS is unchanged, still exactly the three.
 TOOL_DEFINITIONS below is updated to match; the consent
 gate is unchanged.
+
+Jan 1, 2027 (brain 2027-01-01.3): LINKS grows to forty-six —
+housing, the Utah Affordable Housing notebook page, joins
+the table in the notebook-page block beside ecd. It is a
+regular repertoire link: not an open link (OPEN_LINKS is
+unchanged, still exactly the three) and not one of Steve's
+command links (STEVE_ONLY_LINKS is unchanged, still
+exactly the seven) — it waits for the opt-in like every
+other notebook page, and any opted-in caller may have it.
+TOOL_DEFINITIONS below is updated to match; the consent
+gate is unchanged.
 """
 
 import copy
@@ -459,6 +470,18 @@ LINKS = {
             "From Jessie, Steve Jepperson's assistant: Utah Economic "
             "and Community Development - follow the appropriation. "
             "https://mtolympusproject.org/utah-economic-community-development/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=ecd "
+            "Reply STOP to end."
+        ),
+    },
+    "housing": {
+        "label": "the Utah Affordable Housing notebook page",
+        "url": "https://mtolympusproject.org/utah-affordable-housing-the-record/",
+        "body": (
+            "From Jessie, Steve Jepperson's assistant: Utah "
+            "Affordable Housing - the notebook on Utah's housing "
+            "record: the MIH mandate line, the money, and the "
+            "tax-base authorities. "
+            "https://mtolympusproject.org/utah-affordable-housing-the-record/?utm_source=twin&utm_medium=text&utm_campaign=twin_texts&utm_content=housing "
             "Reply STOP to end."
         ),
     },
@@ -1315,7 +1338,8 @@ TOOL_DEFINITIONS = [
             "Data Campus Futures notebook page, the Utah Space "
             "Futures notebook page, the Utah Homelessness "
             "notebook page, the Utah Economic and Community "
-            "Development notebook page, the Third Chair page, "
+            "Development notebook page, the Utah Affordable "
+            "Housing notebook page, the Third Chair page, "
             "the Jessie & Her Old Man podcast, the Meet Mark "
             "Twain page, the Letters Home teaser, the Letters "
             "Home presentation, the Jensen Huang page, The "
@@ -1368,6 +1392,7 @@ TOOL_DEFINITIONS = [
                         "space_futures",
                         "homelessness",
                         "ecd",
+                        "housing",
                         "third_chair",
                         "series",
                         "twain",

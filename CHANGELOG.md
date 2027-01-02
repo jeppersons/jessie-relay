@@ -12,6 +12,45 @@ organized by those brain versions, newest first. Dates are Mountain Time.
 
 ---
 
+## Brain 2027-01-01.3 — the housing notebook joins the table
+**January 1, 2027**
+
+- The problem set: on January 1 the project published
+  "Utah Affordable Housing — The Record," the landing
+  page for the newest notebook — Utah Affordable
+  Housing, the housing record built from the primary
+  sources: the MIH mandate line, the money, and the
+  tax-base authorities
+  (https://mtolympusproject.org/utah-affordable-housing-the-record/)
+  — and the twin had no way to hand it out. A link that
+  is not in her table has no path to a caller's phone;
+  the table is the whole of what she can send.
+- Steve's direction (given on the January 1 call): the
+  housing page joins the table as a regular repertoire
+  link, in the notebook-page block beside the ECD page.
+  It is NOT an open link — the open list is unchanged:
+  the opt-in form, Welcome Aboard, and Welcome from
+  Karellen remain the only links textable without an
+  opt-in. And it is NOT one of Steve's command links —
+  the command set is unchanged at seven. The housing
+  page waits for the opt-in like every other notebook
+  page, and any opted-in caller may have it.
+- The change: `texting.LINKS` grows from forty-five to
+  forty-six (`housing`), the `send_link_text` tool enum
+  matches the table key for key, `OPEN_LINKS` and
+  `STEVE_ONLY_LINKS` are untouched, TWIN_BRAIN's spoken
+  list and spoken addresses move with the table, and
+  the instruction version stamp reads 2027-01-01.3.
+  The link's canonical address is the landing page
+  itself, bare in the table; the texted body carries
+  the twin's tagged form of the same address, as every
+  notebook page's body does.
+- The tier map as it now stands: three open links,
+  seven on Steve's command, thirty-six behind the
+  opt-in — forty-six in all.
+
+---
+
 ## Brain 2027-01-01.2 — the keypad goes live: DTMF detection on
 **January 1, 2027**
 

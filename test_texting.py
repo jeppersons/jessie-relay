@@ -24,10 +24,11 @@ Proves:
    Dec 28, 2026 for brain 2026-12-28.1's welcome,
    Dec 28, 2026 for brain 2026-12-28.2's karellen_welcome,
    Dec 29, 2026 for brain 2026-12-29.2's karellen_speech
-   and three_economies, and Jan 1, 2027 for brain
-   2027-01-01.1's nbn_session_ahead):
+   and three_economies, Jan 1, 2027 for brain
+   2027-01-01.1's nbn_session_ahead, and Jan 1, 2027 for
+   brain 2027-01-01.3's housing):
    LINKS holds
-   exactly the forty-five approved links, and the
+   exactly the forty-six approved links, and the
    send_link_text tool definition's link enum matches LINKS key
    for key — the two gates on the same list can never drift
    apart silently.
@@ -221,7 +222,15 @@ Proves:
     brain 2027-01-01.1 bumps the pin to 2027-01-01.1; in
     this file the approved set grows to forty-five
     (section 7) and the command set proven here grows to
-    seven — the new link itself is pinned in section 24).
+    seven — the new link itself is pinned in section 24;
+    brain 2027-01-01.2 bumps the pin to 2027-01-01.2;
+    nothing else in this file changes for the DTMF
+    delivery — it is proven in test_tac_dtmf.py;
+    brain 2027-01-01.3 bumps the pin to 2027-01-01.3; in
+    this file the approved set grows to forty-six
+    (section 7) and the filtered enum grows to
+    thirty-nine (section 23) — the new link itself is
+    pinned in section 25).
 24. The Session Ahead joins the command set (Jan 1, 2027,
     brain 2027-01-01.1): nbn_session_ahead — the NBN
     newscast 'The Session Ahead', Jessie's January 1
@@ -238,6 +247,20 @@ Proves:
     karellen_welcome}. The version pin in section 12
     reads 2027-01-01.1, and the exception pin reads
     Steve's seven exceptions.
+25. The housing page joins the table (Jan 1, 2027,
+    brain 2027-01-01.3): housing — the Utah Affordable
+    Housing notebook page — joins LINKS as the
+    forty-sixth link, a regular repertoire link in the
+    notebook-page block beside ecd. It is NOT an open
+    link and NOT one of Steve's command links:
+    OPEN_LINKS stays exactly {optin_form, welcome,
+    karellen_welcome} and STEVE_ONLY_LINKS stays exactly
+    the seven, so a stranger's send refuses
+    not_opted_in, an opted-in non-Steve requester SENDS
+    (the difference from the command set), Steve as
+    requester sends, and the filtered tool list SHOWS
+    the link to non-owners, key and name alike. The
+    version pin in section 12 reads 2027-01-01.3.
 """
 
 import json
@@ -381,15 +404,16 @@ def main():
     # added Dec 28 for brain 2026-12-28.2, karellen_speech and
     # three_economies added Dec 29 for brain 2026-12-29.2,
     # nbn_session_ahead added Jan 1, 2027 for brain
-    # 2027-01-01.1):
+    # 2027-01-01.1, housing added Jan 1, 2027 for brain
+    # 2027-01-01.3):
     # LINKS and the tool enum are two gates on the same list and
-    # must agree exactly — forty-five links, no more, no fewer.
+    # must agree exactly — forty-six links, no more, no fewer.
     expected_links = {
         "front_door", "bottle", "website", "meet_jessie", "briefing",
         "briefing_report", "briefing_quiz", "briefing_tracker",
         "briefing_flashcards", "dashboard", "ai_education",
         "land_use", "tax_policy", "nuclear_data", "space_futures",
-        "homelessness", "ecd", "third_chair", "series", "huang",
+        "homelessness", "ecd", "housing", "third_chair", "series", "huang",
         "debates", "twain", "twain_teaser", "twain_presentation",
         "ada", "plato", "karellen_intro", "karellen_nvidia",
         "karellen_extraction", "davos_pdf", "karellen_legacy_os",
@@ -404,8 +428,8 @@ def main():
         t for t in texting.TOOL_DEFINITIONS if t["name"] == "send_link_text"
     )
     enum = tool["input_schema"]["properties"]["link"]["enum"]
-    assert set(enum) == expected_links and len(enum) == 45, enum
-    print("7. approved link set pinned: 45 links, LINKS == tool enum OK")
+    assert set(enum) == expected_links and len(enum) == 46, enum
+    print("7. approved link set pinned: 46 links, LINKS == tool enum OK")
 
     # 8. the single-verdict send path (Dec 24, 2026): the tool's
     # recipient is pinned to the session's setup verdict, that
@@ -783,7 +807,7 @@ def main():
     out = texting.send_link_text("+18015550142", "sms_optin", opener=boom12)
     assert out["ok"] is False and out["error"] == "not_opted_in", out
 
-    # Brain-text pins for .2: the version, the delivery rules,
+    # Brain-text pins for .3: the version, the delivery rules,
     # the scripted not-opted-in flow, the pronunciation note.
     brain_text12 = open(
         os.path.join(
@@ -792,7 +816,7 @@ def main():
         encoding="utf-8",
     ).read()
     for pin in (
-        "INSTRUCTION VERSION: 2027-01-01.2",
+        "INSTRUCTION VERSION: 2027-01-01.3",
         "text_bill_links",
         "text_meeting_link",
         "Reading a bill URL aloud is not delivery",
@@ -1596,9 +1620,12 @@ def main():
     # The filtered listing: non-owners never see the seven;
     # owners get the canonical list; the canonical list is
     # itself untouched (section 7's pin still holds). The
-    # filtered enum is 38 both before and after brain
+    # filtered enum was 38 before and after brain
     # 2027-01-01.1 — the table and the command set grew
-    # together (44 - 6 = 45 - 7).
+    # together (44 - 6 = 45 - 7) — and grows to 39 at
+    # brain 2027-01-01.3, where the table grows by a
+    # regular link and the command set does not
+    # (46 - 7 = 39).
     full23 = texting.tool_definitions_for(True)
     assert full23 is texting.TOOL_DEFINITIONS
     filt23 = texting.tool_definitions_for(False)
@@ -1606,7 +1633,7 @@ def main():
         d for d in filt23 if d["name"] == "send_link_text"
     )
     enum23 = send_def23["input_schema"]["properties"]["link"]["enum"]
-    assert len(enum23) == 38, enum23
+    assert len(enum23) == 39, enum23
     assert not (set(enum23) & texting.STEVE_ONLY_LINKS), enum23
     for frag23 in (
         "Briefing Dashboard", "Jessie & Her Old Man",
@@ -1620,7 +1647,7 @@ def main():
     )
     assert len(
         canon23["input_schema"]["properties"]["link"]["enum"]
-    ) == 45
+    ) == 46
     others23 = [
         d["name"] for d in filt23 if d["name"] != "send_link_text"
     ]
@@ -1648,7 +1675,7 @@ def main():
         "https://videos.files.wordpress.com/833Ivvj0/"
         "nbn-the-session-ahead-full.mp4"
     )
-    assert len(texting.LINKS) == 45
+    assert len(texting.LINKS) == 46
     assert "nbn_session_ahead" in texting.STEVE_ONLY_LINKS
     assert len(texting.STEVE_ONLY_LINKS) == 7
     assert "nbn_session_ahead" not in texting.OPEN_LINKS
@@ -1732,10 +1759,105 @@ def main():
     assert "nbn_session_ahead" in (
         canon24["input_schema"]["properties"]["link"]["enum"]
     )
-    print("24. the Session Ahead: in the table at forty-five, "
+    print("24. the Session Ahead: in the table at forty-six, "
           "in the command set at seven, NOT open — refused "
           "for stranger and non-Steve requester alike, sent "
           "for Steve, hidden from the non-owner tool list")
+
+    # 25. The housing page joins the table (Jan 1, 2027,
+    # brain 2027-01-01.3): the Utah Affordable Housing
+    # notebook page is in the table with its label and its
+    # landing-page address, and it is in NEITHER special
+    # set — not open, not Steve's-command — so the opt-in
+    # gate is the only gate on it: a stranger refuses, an
+    # opted-in non-Steve requester SENDS (the difference
+    # from the command set), Steve sends, and the
+    # filtered tool list shows it to non-owners.
+    assert texting.LINKS["housing"]["label"] == (
+        "the Utah Affordable Housing notebook page"
+    )
+    assert texting.LINKS["housing"]["url"] == (
+        "https://mtolympusproject.org/"
+        "utah-affordable-housing-the-record/"
+    )
+    assert len(texting.LINKS) == 46
+    assert "housing" not in texting.STEVE_ONLY_LINKS
+    assert len(texting.STEVE_ONLY_LINKS) == 7
+    assert "housing" not in texting.OPEN_LINKS
+    assert texting.OPEN_LINKS == {
+        "optin_form", "welcome", "karellen_welcome",
+    }, texting.OPEN_LINKS
+    # A stranger (not opted in): refused at the opt-in gate,
+    # no network attempt.
+    out = texting.send_link_text(
+        "+18015550142", "housing", opener=boom12
+    )
+    assert out["ok"] is False and out["error"] == "not_opted_in", out
+    # An opted-in non-Steve requester SENDS — no requester
+    # gate stands on a regular link. The body carries the
+    # page address with the twin's UTM attribution.
+    posts25 = []
+
+    def opener25(req, timeout=30):
+        posts25.append(req)
+        return FakeResponse({"sid": "SM-housing"})
+
+    out = texting.send_link_text(
+        "+18015551234", "housing", opener=opener25,
+        requester="+18015551234",
+    )
+    assert out["ok"] is True, out
+    assert len(posts25) == 1, posts25
+    form25 = urllib.parse.parse_qs(posts25[0].data.decode())
+    assert form25["To"] == ["+18015551234"], form25
+    assert (
+        "mtolympusproject.org/utah-affordable-housing-the-record/"
+        in form25["Body"][0]
+    ), form25
+    assert "utm_content=housing" in form25["Body"][0], form25
+    # Steve as requester sends too.
+    out = texting.send_link_text(
+        "+18017079100", "housing", opener=opener25,
+        requester="801 707 9100",
+    )
+    assert out["ok"] is True, out
+    assert len(posts25) == 2, posts25
+    # Through execute_send (the session path): the opted-in
+    # non-Steve session from section 23 sends — where a
+    # command link was refused for that same session in
+    # section 24. Twilio stubbed at urlopen, as section 23.
+    posts25b = []
+
+    def fake_urlopen25(req, timeout=30):
+        posts25b.append(req)
+        return _StubResp()
+
+    real_urlopen25 = urllib.request.urlopen
+    urllib.request.urlopen = fake_urlopen25
+    try:
+        out = json.loads(
+            texting.execute_send(sess23, {"link": "housing"})
+        )
+        assert out["ok"] is True, out
+        assert len(posts25b) == 1, posts25b
+    finally:
+        urllib.request.urlopen = real_urlopen25
+    # The filtered listing SHOWS the new link to
+    # non-owners, key and name alike; the canonical list
+    # carries it too.
+    assert "housing" in enum23, enum23
+    assert "Utah Affordable Housing" in send_def23["description"]
+    canon25 = next(
+        d for d in texting.TOOL_DEFINITIONS
+        if d["name"] == "send_link_text"
+    )
+    assert "housing" in (
+        canon25["input_schema"]["properties"]["link"]["enum"]
+    )
+    print("25. the housing page: in the table at forty-six, "
+          "in NEITHER special set — refused for a stranger, "
+          "sent for an opted-in non-Steve requester and for "
+          "Steve, shown in the non-owner tool list")
 
     print("ALL TEXTING TESTS PASSED")
 
